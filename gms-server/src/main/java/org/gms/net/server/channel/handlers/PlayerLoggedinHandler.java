@@ -215,12 +215,7 @@ public final class PlayerLoggedinHandler extends AbstractPacketHandler {
                         return;
                     }
                     if (inMemoryMigration) {
-                        synchronized (player) {
-                            if (player.getClient() != sourceClient || !sourceClient.isInMemoryTransition()) {
-                                throw new IllegalStateException(I18nUtil.getExceptionMessage("CHARACTER_SAVE_UNAVAILABLE"));
-                            }
-                            player.newClient(c);
-                        }
+                        player.newClient(c, sourceClient, true);
                     } else if (!c.updateLoginState(Client.LOGIN_LOGGEDIN)) {
                         c.disconnect(true, false);
                         return;
@@ -239,7 +234,7 @@ public final class PlayerLoggedinHandler extends AbstractPacketHandler {
             if (!newcomer) {
                 c.setLanguage(sourceClient.getLanguage());
                 c.setCharacterSlots((byte) sourceClient.getCharacterSlots());
-                if (!inMemoryMigration) player.newClient(c);
+                if (!inMemoryMigration) player.newClient(c, sourceClient, false);
                 SessionCoordinator.getInstance().updateOnlineClient(c);
             }
 
@@ -417,7 +412,7 @@ public final class PlayerLoggedinHandler extends AbstractPacketHandler {
                     }
                     */
                 if (player.isGM()) {
-                    Server.getInstance().broadcastGMMessage(c.getWorld(), PacketCreator.earnTitleMessage((player.gmLevel() < 6 ? "GM " : "Admin ") + player.getName() + " 登录了游戏"));
+                    Server.getInstance().broadcastGMMessage(c.getWorld(), PacketCreator.earnTitleMessage(I18nUtil.getMessage("PlayerLoggedinHandler.handlePacket.message1", player.gmLevel() < 6 ? "GM" : "Admin", player.getName())));
                 } else {
                     if (GameConfig.getServerBoolean("use_login_notification")) {
                         String msg = I18nUtil.getMessage("Character.login.globalNotice", player.getName());

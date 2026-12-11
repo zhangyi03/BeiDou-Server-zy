@@ -55,7 +55,9 @@ import org.gms.server.maps.MapItem;
 import org.gms.server.maps.MapObject;
 import org.gms.server.maps.MapObjectType;
 import org.gms.server.maps.MapleMap;
+import org.gms.util.I18nUtil;
 import org.gms.util.PacketCreator;
+import org.gms.util.Pair;
 import org.gms.util.Randomizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,16 +71,27 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 
 public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(ItemPickupHandler.class);
+    private static final Logger log = LoggerFactory.getLogger(AbstractDealDamageHandler.class);
 
     private static int decodeDamage(int encodedDamage) {
         return encodedDamage < 0 ? encodedDamage & Integer.MAX_VALUE : encodedDamage;
+    }
+
+    /**
+     * 同一目标在一次攻击里出现多次（圣箭、毒雾、二连射打同一只怪）时，客户端会重复发送同一 OID。
+     * 这些段数都属于同一次攻击，结算时必须合并，不能按 OID 覆盖。
+     */
+    private static boolean mergeRepeatedTargetDamage(int skillId) {
+        return skillId == Cleric.HOLY_ARROW
+                || skillId == FPWizard.POISON_BREATH
+                || skillId == Archer.DOUBLE_SHOT;
     }
 
     public static class AttackInfo {
 
         public int numAttacked, numDamage, numAttackedAndDamage, skill, skilllevel, stance, direction, rangedirection, charge, display;
         public Map<Integer, List<Integer>> allDamage;
+        public List<Pair<Integer, List<Integer>>> damageEntries;
         public boolean ranged, magic;
         public int speed = 4;
         public Point position = new Point();
@@ -315,11 +328,12 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
 
                     if (attack.magic) { // thanks BHB, Alex (CanIGetaPR) for noticing no immunity status check here
                         if (monster.isBuffed(MonsterStatus.MAGIC_IMMUNITY)) {
-                            Collections.fill(onedList, 1);
+                            // 免疫只压低已命中的伤害，MISS 保持为 0，不能据此触发敛财。
+                            onedList.replaceAll(damage -> decodeDamage(damage) > 0 ? 1 : 0);
                         }
                     } else {
                         if (monster.isBuffed(MonsterStatus.WEAPON_IMMUNITY)) {
-                            Collections.fill(onedList, 1);
+                            onedList.replaceAll(damage -> decodeDamage(damage) > 0 ? 1 : 0);
                         }
                     }
 
@@ -347,9 +361,13 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
                             int delay = 0;
                             final int maxmeso = player.getBuffedValue(BuffStat.PICKPOCKET);
                             for (Integer eachd : onedList) {
-                                if (pickpocket.getEffect(picklv).makeChanceResult()) {
-                                    final int eachdf = decodeDamage(eachd);
+                                // 先解码再排除 MISS：负数是暴击显示位，不能当成零伤害。
+                                final int eachdf = decodeDamage(eachd);
+                                if (eachdf <= 0) {
+                                    continue;
+                                }
 
+                                if (pickpocket.getEffect(picklv).makeChanceResult()) {
                                     TimerManager.getInstance().schedule(() -> map.spawnMesoDrop(Math.min((int) Math.max(((double) eachdf / (double) 20000) * (double) maxmeso, 1), maxmeso), new Point((int) (monster.getPosition().getX() + Randomizer.nextInt(100) - 50), (int) (monster.getPosition().getY())), monster, player, true, (byte) 2), delay);
                                     delay += 100;
                                 }
@@ -523,7 +541,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
                                             api.gainItem(shellId, (short) -1, false);
                                             totDamageToOneMonster *= player.getLevel();
                                         } else {
-                                            player.dropMessage(5, "你的蜗牛壳已经用完了，无法使用蜗牛投掷术。");  //蜗牛壳消耗完了
+                                            player.dropMessage(5, I18nUtil.getMessage("AbstractDealDamageHandler.applyAttack.message1"));  //蜗牛壳消耗完了
                                             totDamageToOneMonster = 0;
                                         }
                                     } else {
@@ -653,6 +671,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
         ret.numAttacked = (ret.numAttackedAndDamage >>> 4) & 0xF;
         ret.numDamage = ret.numAttackedAndDamage & 0xF;
         ret.allDamage = new HashMap<>();
+        ret.damageEntries = new ArrayList<>();
         ret.skill = p.readInt();
         ret.ranged = ranged;
         ret.magic = magic;
@@ -701,6 +720,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
                         allDamageNumbers.add(damage);
                     }
                     ret.allDamage.put(oid, allDamageNumbers);
+                    ret.damageEntries.add(new Pair<>(oid, allDamageNumbers));
                     p.skip(4);
                 } else {
                     int bullets = p.readByte();
@@ -1002,7 +1022,12 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
             if (ret.skill != Corsair.RAPID_FIRE || ret.skill != Aran.HIDDEN_FULL_DOUBLE || ret.skill != Aran.HIDDEN_FULL_TRIPLE || ret.skill != Aran.HIDDEN_OVER_DOUBLE || ret.skill != Aran.HIDDEN_OVER_TRIPLE) {
                 p.skip(4);
             }
-            ret.allDamage.put(oid, allDamageNumbers);
+            if (mergeRepeatedTargetDamage(ret.skill)) {
+                ret.allDamage.computeIfAbsent(oid, key -> new ArrayList<>()).addAll(allDamageNumbers);
+            } else {
+                ret.allDamage.put(oid, allDamageNumbers);
+            }
+            ret.damageEntries.add(new Pair<>(oid, allDamageNumbers));
         }
         if (ret.skill == NightWalker.POISON_BOMB) { // Poison Bomb
             p.skip(4);

@@ -301,7 +301,8 @@ public class Character extends AbstractCharacterObject {
     @Getter
     private HiredMerchant hiredMerchant = null;
     @Getter
-    @Setter
+    private final ReentrantLock clientBindingLock = new ReentrantLock();
+    @Getter
     private Client client;
     private GuildCharacter mgc = null;
     private PartyCharacter mpc = null;
@@ -468,6 +469,7 @@ public class Character extends AbstractCharacterObject {
     @Getter
     private boolean useCS;  //chaos scroll upon crafting item.
     private long npcCd;
+    private final Lock mapWarpLock = new ReentrantLock();
     private int newWarpMap = -1;
     private boolean canWarpMap = true;  //only one "warp" must be used per call, and this will define the right one.
     private int canWarpCounter = 0;     //counts how many times "inner warps" have been called.
@@ -885,25 +887,60 @@ public class Character extends AbstractCharacterObject {
         allowExpGain = !allowExpGain;
     }
 
-    public synchronized void newClient(Client c) {
-        Client previous = this.client;
-        if (previous.isInMemoryTransition()) {
-            c.acquireMigratingCharacterSession(previous, this);
-        } else {
-            if (saveForSessionHandoff() != SaveResult.SAVED) throw new BizException(BizExceptionEnum.CHARACTER_SAVE_UNAVAILABLE);
-            c.acquireCharacterSaveSession(accountId, id);
+    public void setClient(Client c) {
+        clientBindingLock.lock();
+        try {
+            client = c;
+        } finally {
+            clientBindingLock.unlock();
         }
-        this.loggedIn = true;
-        c.setAccountName(this.client.getAccountName());//No null's for accountName
-        this.setClient(c);
-        this.map = c.getChannelServer().getMapFactory().getMap(getMapId());
-        Portal portal = map.findClosestPlayerSpawnpoint(getPosition());
-        if (portal == null) {
-            portal = map.getPortal(0);
+    }
+
+    public void newClient(Client next) {
+        Client previous = client;
+        newClient(next, previous, previous != null && previous.isInMemoryTransition());
+    }
+
+    public void newClient(Client next, Client previous, boolean inMemoryMigration) {
+        clientBindingLock.lock();
+        try {
+            if (previous == null || client != previous || previous.isInMemoryTransition() != inMemoryMigration) {
+                throw new BizException(BizExceptionEnum.CHARACTER_SAVE_UNAVAILABLE);
+            }
+            if (!inMemoryMigration && saveForSessionHandoff() != SaveResult.SAVED) {
+                throw new BizException(BizExceptionEnum.CHARACTER_SAVE_UNAVAILABLE);
+            }
+
+            var channel = next.getChannelServer();
+            var maps = channel == null ? null : channel.getMapFactory();
+            MapleMap destination = maps == null ? null : maps.getMap(getMapId());
+            if (destination == null) {
+                throw new BizException(BizExceptionEnum.CHARACTER_SAVE_UNAVAILABLE);
+            }
+            Portal portal = destination.findClosestPlayerSpawnpoint(getPosition());
+            if (portal == null) portal = destination.getPortal(0);
+            Point spawn = portal == null ? null : portal.getPosition();
+            if (spawn == null) {
+                throw new BizException(BizExceptionEnum.CHARACTER_SAVE_UNAVAILABLE);
+            }
+
+            if (inMemoryMigration) {
+                next.acquireMigratingCharacterSession(previous, this);
+            } else {
+                next.acquireCharacterSaveSession(accountId, id);
+            }
+            next.setAccountName(previous.getAccountName());
+            // 与实时存档快照互斥，等存档和加载地图都在此临界区之外。
+            synchronized (this) {
+                map = destination;
+                setPosition(spawn);
+                initialSpawnPoint = portal.getId();
+                loggedIn = true;
+                client = next;
+            }
+        } finally {
+            clientBindingLock.unlock();
         }
-        if (portal == null) throw new BizException(BizExceptionEnum.CHARACTER_SAVE_UNAVAILABLE);
-        this.setPosition(portal.getPosition());
-        this.initialSpawnPoint = portal.getId();
     }
 
     public String getMedalText() {
@@ -1430,73 +1467,97 @@ public class Character extends AbstractCharacterObject {
     }
 
     public void changeMap(final MapleMap target, Portal pto) {
-        canWarpCounter++;
-
-        eventChangedMap(target.getId());    // player can be dropped from an event here, hence the new warping target.  //玩家可以从这里的事件中退出，因此成为新的扭曲目标。
-        MapleMap to = getWarpMap(target.getId());
-        if (pto == null) {
-            pto = to.getPortal(0);
+        // 不等待其他线程的换图，避免与事件脚本锁反序；同线程的嵌套换图可重入。
+        if (!mapWarpLock.tryLock()) {
+            return;
         }
-        changeMapInternal(to, pto.getPosition(), PacketCreator.getWarpToMap(to, pto.getId(), this));
-        canWarpMap = false;
+        try {
+            canWarpCounter++;
 
-        canWarpCounter--;
-        if (canWarpCounter == 0) {
-            canWarpMap = true;
+            eventChangedMap(target.getId());    // player can be dropped from an event here, hence the new warping target.  //玩家可以从这里的事件中退出，因此成为新的扭曲目标。
+            MapleMap to = getWarpMap(target.getId());
+            if (pto == null) {
+                pto = to.getPortal(0);
+            }
+            changeMapInternal(to, pto.getPosition(), pto.getId(), false);
+            canWarpMap = false;
+
+            canWarpCounter--;
+            if (canWarpCounter == 0) {
+                canWarpMap = true;
+            }
+
+            eventAfterChangedMap(this.getMapId());
+        } finally {
+            mapWarpLock.unlock();
         }
-
-        eventAfterChangedMap(this.getMapId());
     }
 
     public void changeMap(final MapleMap target, final Point pos) {
-        canWarpCounter++;
-
-        eventChangedMap(target.getId());
-        MapleMap to = getWarpMap(target.getId());
-        changeMapInternal(to, pos, PacketCreator.getWarpToMap(to, 0x80, pos, this));
-        canWarpMap = false;
-
-        canWarpCounter--;
-        if (canWarpCounter == 0) {
-            canWarpMap = true;
+        // 不等待其他线程的换图，避免与事件脚本锁反序；同线程的嵌套换图可重入。
+        if (!mapWarpLock.tryLock()) {
+            return;
         }
+        try {
+            canWarpCounter++;
 
-        eventAfterChangedMap(this.getMapId());
+            eventChangedMap(target.getId());
+            MapleMap to = getWarpMap(target.getId());
+            changeMapInternal(to, pos, 0x80, true);
+            canWarpMap = false;
+
+            canWarpCounter--;
+            if (canWarpCounter == 0) {
+                canWarpMap = true;
+            }
+
+            eventAfterChangedMap(this.getMapId());
+        } finally {
+            mapWarpLock.unlock();
+        }
     }
 
     public void forceChangeMap(final MapleMap target, Portal pto) {
-        // will actually enter the map given as parameter, regardless of being an eventmap or whatnot       //将实际输入作为参数给出的映射，无论是事件映射还是其他什么
+        // 不等待其他线程的换图，避免与事件脚本锁反序；同线程的嵌套换图可重入。
+        if (!mapWarpLock.tryLock()) {
+            return;
+        }
+        try {
+            // will actually enter the map given as parameter, regardless of being an eventmap or whatnot       //将实际输入作为参数给出的映射，无论是事件映射还是其他什么
 
-        canWarpCounter++;
-        eventChangedMap(MapId.NONE);
+            canWarpCounter++;
+            eventChangedMap(MapId.NONE);
 
-        EventInstanceManager mapEim = target.getEventInstance();
-        if (mapEim != null) {
-            EventInstanceManager playerEim = this.getEventInstance();
-            if (playerEim != null) {
-                playerEim.exitPlayer(this);
-                if (playerEim.getPlayerCount() == 0) {
-                    playerEim.dispose();
+            EventInstanceManager mapEim = target.getEventInstance();
+            if (mapEim != null) {
+                EventInstanceManager playerEim = this.getEventInstance();
+                if (playerEim != null) {
+                    playerEim.exitPlayer(this);
+                    if (playerEim.getPlayerCount() == 0) {
+                        playerEim.dispose();
+                    }
                 }
+
+                // thanks Thora for finding an issue with players not being actually warped into the target event map (rather sent to the event starting map)
+                //感谢Thora发现玩家实际上没有被扭曲到目标事件地图中（而是被发送到事件开始地图）的问题
+                mapEim.registerPlayer(this, false);
             }
 
-            // thanks Thora for finding an issue with players not being actually warped into the target event map (rather sent to the event starting map)
-            //感谢Thora发现玩家实际上没有被扭曲到目标事件地图中（而是被发送到事件开始地图）的问题
-            mapEim.registerPlayer(this, false);
-        }
+            if (pto == null) {
+                pto = target.getPortal(0);
+            }
+            changeMapInternal(target, pto.getPosition(), pto.getId(), false);
+            canWarpMap = false;
 
-        if (pto == null) {
-            pto = target.getPortal(0);
-        }
-        changeMapInternal(target, pto.getPosition(), PacketCreator.getWarpToMap(target, pto.getId(), this));
-        canWarpMap = false;
+            canWarpCounter--;
+            if (canWarpCounter == 0) {
+                canWarpMap = true;
+            }
 
-        canWarpCounter--;
-        if (canWarpCounter == 0) {
-            canWarpMap = true;
+            eventAfterChangedMap(this.getMapId());
+        } finally {
+            mapWarpLock.unlock();
         }
-
-        eventAfterChangedMap(this.getMapId());
     }
 
     private boolean buffMapProtection() {
@@ -1744,9 +1805,10 @@ public class Character extends AbstractCharacterObject {
      * 玩家更改地图 内部方法
      * @param to
      * @param pos
-     * @param warpPacket
+     * @param spawnPortal 出生传送点编号
+     * @param explicitPosition 是否在换图包中指定坐标
      */
-    private void changeMapInternal(final MapleMap to, final Point pos, Packet warpPacket) {
+    private void changeMapInternal(final MapleMap to, final Point pos, int spawnPortal, boolean explicitPosition) {
         if (!canWarpMap) {
             return;
         }
@@ -1767,12 +1829,19 @@ public class Character extends AbstractCharacterObject {
         }
         final Party k = e;
 
-        sendPacket(warpPacket);
+        Client warpClient = client;
+        int movementGeneration = warpClient.beginFieldMovementTransition();
+        int fieldKey = movementGeneration & 0xFF;
+        Packet warpPacket = explicitPosition
+                ? PacketCreator.getWarpToMap(to, spawnPortal, pos, this, fieldKey)
+                : PacketCreator.getWarpToMap(to, spawnPortal, this, fieldKey);
+        warpClient.sendPacket(warpPacket);
         map.removePlayer(this);
         if (client.getChannelServer().getPlayerStorage().getCharacterById(getId()) != null) {
             map = to;
             setPosition(pos);
             map.addPlayer(this);
+            warpClient.finishFieldMovementTransition(movementGeneration);
             visitMap(map);
 
             prtLock.lock();
@@ -6213,42 +6282,47 @@ public class Character extends AbstractCharacterObject {
     }
 
     public void setCouponRates() {
-        List<Integer> couponEffects;
-
-        Collection<Item> cashItems = this.getInventory(InventoryType.CASH).list();
-        chrLock.lock();
-        try {
-            setActiveCoupons(cashItems);
-            couponEffects = activateCouponsEffects();
-        } finally {
-            chrLock.unlock();
-        }
-
-        for (Integer couponId : couponEffects) {
-            commitBuffCoupon(couponId);
-        }
-    }
-
-    private void revertCouponRates() {
-        revertCouponsEffects();
+        refreshCouponRates(false);
     }
 
     public void updateCouponRates() {
+        refreshCouponRates(true);
+    }
+
+    private void refreshCouponRates(boolean replaceExisting) {
         Inventory cashInv = this.getInventory(InventoryType.CASH);
         if (cashInv == null) {
             return;
         }
 
+        // 与 Buff 到期取消保持相同锁序。
+        prtLock.lock();
         effLock.lock();
-        chrLock.lock();
-        cashInv.lockInventory();
         try {
-            revertCouponRates();
-            setCouponRates();
+            if (replaceExisting) {
+                dispelBuffCoupons();
+            }
+
+            // list() 取完快照就释放现金背包锁，属性重算可能读取消耗背包。
+            Collection<Item> cashItems = cashInv.list();
+            List<Integer> couponEffects;
+            chrLock.lock();
+            try {
+                if (replaceExisting) {
+                    revertCouponRates();
+                }
+                setActiveCoupons(cashItems);
+                couponEffects = activateCouponsEffects();
+            } finally {
+                chrLock.unlock();
+            }
+
+            for (Integer couponId : couponEffects) {
+                commitBuffCoupon(couponId);
+            }
         } finally {
-            cashInv.unlockInventory();
-            chrLock.unlock();
             effLock.unlock();
+            prtLock.unlock();
         }
     }
 
@@ -6275,9 +6349,7 @@ public class Character extends AbstractCharacterObject {
         this.mesoCoupon *= (getCouponMultiplier(couponId) * couponQty);
     }
 
-    private void revertCouponsEffects() {
-        dispelBuffCoupons();
-
+    private void revertCouponRates() {
         this.expRate /= this.expCoupon;
         this.dropRate /= this.dropCoupon;
         this.mesoRate /= this.mesoCoupon;
@@ -6866,6 +6938,7 @@ public class Character extends AbstractCharacterObject {
     }
 
     public void raiseQuestMobCount(int id) {
+        int progressAmount = Math.max(1, GameConfig.getWorldInt(getWorld(), "quest_mob_kill_rate"));
         // It seems nexon uses monsters that don't exist in the WZ (except string) to merge multiple mobs together for these 3 monsters.
         // We also want to run mobKilled for both since there are some quest that don't use the updated ID...
         if (id == MobId.GREEN_MUSHROOM || id == MobId.DEJECTED_GREEN_MUSHROOM) {
@@ -6885,7 +6958,7 @@ public class Character extends AbstractCharacterObject {
                         continue;
                     }
 
-                    if (qs.progress(id)) {
+                    if (qs.progress(id, progressAmount)) {
                         announceUpdateQuest(DelayedQuestUpdate.UPDATE, qs, false);
                         if (qs.getInfoNumber() > 0) {
                             announceUpdateQuest(DelayedQuestUpdate.UPDATE, qs, true);
@@ -7691,7 +7764,12 @@ public class Character extends AbstractCharacterObject {
     }
 
     public CompletableFuture<SaveResult> requestAutosave() {
-        return requestCharacterSave(false, false);
+        clientBindingLock.lock();
+        try {
+            return requestCharacterSave(false, false);
+        } finally {
+            clientBindingLock.unlock();
+        }
     }
 
     public SaveResult saveForSessionHandoff() {
@@ -9086,7 +9164,10 @@ public class Character extends AbstractCharacterObject {
         evtLock.lock();
         try {
             for (Quest quest : questExpirations.keySet()) {
-                quest.forfeit(this);
+                if (quest.getTimeLimit() > 0) {
+                    // timeLimit2 是medalQuest的长期任务，不能在进入商城时被取消
+                    quest.forfeit(this);
+                }
             }
 
             questExpirations.clear();
