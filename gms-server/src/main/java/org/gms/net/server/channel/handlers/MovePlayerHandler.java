@@ -28,7 +28,6 @@ import org.gms.net.packet.Packet;
 import org.gms.server.maps.MapleMap;
 import org.gms.util.PacketCreator;
 import org.gms.exception.EmptyMovementException;
-
 import static org.gms.soloMapling.movement.InPacketReader.getMoveDataRecording;
 import static org.gms.soloMapling.movement.InPacketReader.recordMovementInPacketToBinaryAndCSV;
 
@@ -38,7 +37,6 @@ public final class MovePlayerHandler extends AbstractMovementPacketHandler {
         if (getMoveDataRecording()) {
             recordMovementInPacketToBinaryAndCSV(p);
         }
-        p.skip(9);
         Character mover = c.getPlayer();
         int fieldKey = p.readUnsignedByte();
         c.applyFieldMovement(mover, fieldKey, () -> move(p, mover));
