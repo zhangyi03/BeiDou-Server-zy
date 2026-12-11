@@ -1,6 +1,7 @@
 package org.gms.soloMapling.ArtificialPlayer;
 
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -12,9 +13,11 @@ import org.gms.client.inventory.InventoryType;
 import org.gms.client.inventory.Item;
 import org.gms.constants.inventory.ItemConstants;
 import org.gms.server.ItemInformationProvider;
+import org.gms.server.life.NPC;
 import org.gms.server.maps.MapItem;
 import org.gms.server.maps.MapObject;
 import org.gms.server.maps.MapObjectType;
+import org.gms.server.maps.MapleMap;
 
 /**
  * 机器人通用的「造物品」工具。
@@ -114,5 +117,51 @@ public class BotLogic {
     public static List<MapObject> checkForItemsOnFloor(Character chr, Point location, double range, int[] itemIds) {
         List<MapObject> itemsOnFloor = readItemOnFloor(chr, location, range);
         return filterDroppedItems(itemsOnFloor, itemIds);
+    }
+
+    /** 取矩形范围内的全部玩家对象（含机器人）。 */
+    private static List<MapObject> getPlayersInRange(Character chr, Rectangle rect) {
+        return chr.getMap().getMapObjectsInRect(rect, List.of(MapObjectType.PLAYER));
+    }
+
+    /**
+     * 机器人周围的真人玩家（排除自己和其它机器人）。
+     *
+     * <p>给「机器人注意到有人路过就做表情」这类社交反应用。机器人打怪时不需要它，
+     * 但 GCMoveSystem 的反应层会周期性调用，所以必须真实可用 —— 一次空间查询 + id 过滤，
+     * 别每帧调。
+     *
+     * @param chr    机器人
+     * @param width  探测宽
+     * @param height 探测高
+     */
+    public static List<Character> getRealPlayersInRange(Character chr, int width, int height) {
+        Rectangle rect = BotHelpers.createRectangle(chr.getPosition(), width, height);
+        List<Character> realPlayers = new ArrayList<>();
+        for (MapObject obj : getPlayersInRange(chr, rect)) {
+            if (obj instanceof Character player
+                    && player.getId() != chr.getId()
+                    && !BotHelpers.isBot(player)) {
+                realPlayers.add(player);
+            }
+        }
+        return realPlayers;
+    }
+
+    /**
+     * 地图上是否站着指定 id 的 NPC。
+     *
+     * <p>OPQ 里用来确认「钱伯伦·伊克」「女神」等关键 NPC 是否已刷出，再决定要不要对话。
+     */
+    public static boolean isNpcPresent(MapleMap map, int NpcID) {
+        if (map == null) {
+            return false;
+        }
+        for (MapObject mmo : map.getMapObjects()) {
+            if (mmo instanceof NPC npc && npc.getId() == NpcID) {
+                return true;
+            }
+        }
+        return false;
     }
 }

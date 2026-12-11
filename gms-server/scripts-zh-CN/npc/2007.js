@@ -17,11 +17,11 @@ function action(mode, type, selection) {
         } else {
             status--;
         }
-        if (status == 0) {
-            cm.sendYesNo("您想要跳过教程，直接前往明珠港吗？");
-        } else if (status == 1) {
-            cm.warp(104000000, 0);
-            cm.dispose();
-        }
+        // if (status == 0) {
+        //     cm.sendYesNo("您想要跳过教程，直接前往明珠港吗？");
+        // } else if (status == 1) {
+        //     cm.warp(104000000, 0);
+        //     cm.dispose();
+        // }
     }
 }

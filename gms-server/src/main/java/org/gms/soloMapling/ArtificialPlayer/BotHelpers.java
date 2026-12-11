@@ -1,9 +1,13 @@
 package org.gms.soloMapling.ArtificialPlayer;
 
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
+import org.gms.client.Character;
+import org.gms.net.server.Server;
+import org.gms.net.server.channel.Channel;
 import org.gms.server.maps.MapleMap;
 
 /**
@@ -17,6 +21,39 @@ import org.gms.server.maps.MapleMap;
 public final class BotHelpers {
 
     private BotHelpers() {
+    }
+
+    /**
+     * 按「中心点 + 宽高」构造一个探测矩形。
+     *
+     * <p>不是以中心点对称：垂直方向下移了 20% 高度，让矩形更贴合机器人脚下的地板，
+     * 否则站在台阶边缘时会误判上一层平台的玩家。
+     *
+     * @param center 中心点（机器人当前位置）
+     * @param width  矩形宽
+     * @param height 矩形高
+     */
+    public static Rectangle createRectangle(Point center, int width, int height) {
+        int halfWidth = width / 2;
+        int halfHeight = height / 2;
+        int verticalOffset = (int) (height * 0.2);
+        int centerYAdjusted = center.y - halfHeight + verticalOffset;
+        return new Rectangle(center.x - halfWidth, centerYAdjusted - halfHeight, width, height);
+    }
+
+    /**
+     * 从 1 频道的玩家存储里按 id 取一个机器人角色。
+     *
+     * @param cid 角色 id；小于 1000 时按历史约定自动补 20000（早期 GM 命令只输入序号）
+     * @return 找到且确实是机器人时返回该角色，否则 {@code null}
+     */
+    public static Character getCharFromChannelStorage(int cid) {
+        if (cid < 1000) {
+            cid += 20000;
+        }
+        Channel channel = Server.getInstance().getChannel(0, 1);
+        Character chr = channel.getPlayerStorage().getCharacterById(cid);
+        return isBot(chr) ? chr : null;
     }
 
     /**

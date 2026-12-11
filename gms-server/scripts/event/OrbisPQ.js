@@ -38,6 +38,10 @@ var eventTime = 45;     // 45 minutes
 
 const maxLobbies = 1;
 
+// 新版女神之塔机器人任务链（@nvshen）的接入点：队长进图自动开局、离场统一收尾
+const OrbisPqAutoStart = Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqAutoStart');
+const OrbisPqExitCleanup = Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqExitCleanup');
+
 function init() {
     setEventRequirements();
 }
@@ -191,6 +195,9 @@ function playerEntry(eim, player) {
 
     var texttt = "Hi, my name is Eak, the Chamberlain of the Goddess. Don't be alarmed; you won't be able to see me right now. Back when the Goddess turned into a block of stone, I simultaneously lost my own power. If you gather up the power of the Magic Cloud of Orbis, however, then I'll be able to recover my body and re-transform back to my original self. Please collect #b20#k Magic Clouds and bring them back to me. Right now, you'll only see me as a tiny, flickering light.";
     player.getAbstractPlayerInteraction().npcTalk(2013001, texttt);
+
+    // 队长进图后按当前地图自动拉起机器人任务链（无机器人时内部直接跳过）
+    OrbisPqAutoStart.onPlayerEntry(eim, player);
 }
 
 function scheduledTimeout(eim) {
@@ -202,6 +209,7 @@ function scheduledTimeout(eim) {
 }
 
 function playerUnregistered(eim, player) {
+    OrbisPqExitCleanup.cleanupParticipant(eim, player);
     player.cancelEffect(2022090);
     player.cancelEffect(2022091);
     player.cancelEffect(2022092);
@@ -210,6 +218,10 @@ function playerUnregistered(eim, player) {
 
 function playerExit(eim, player) {
     eim.unregisterPlayer(player);
+    // 机器人没有客户端，出口图 920011200 上没人替它点 NPC 回大厅：直接送回初始地图 200080101。
+    if (OrbisPqExitCleanup.returnToLobbyIfBot(player)) {
+        return;
+    }
     player.changeMap(exitMap, 0);
 }
 
@@ -227,6 +239,9 @@ function changedMap(eim, player, mapid) {
         } else {
             eim.unregisterPlayer(player);
         }
+    } else {
+        // 队长换到副本内的下一张图时，按新地图重新规划关卡任务
+        OrbisPqAutoStart.onLeaderChangedMap(eim, player, mapid);
     }
 }
 
@@ -268,7 +283,11 @@ function leftParty(eim, player) {
 function disbandParty(eim) {
     if (!eim.isEventCleared()) {
         end(eim);
+        return;
     }
+    // 通关后解散队伍：原版什么都不做（真人可以继续留在奖励房翻箱子），
+    // 但机器人不是事件成员，没人送它们出去，会一直待在副本图里，这里显式收尾。
+    OrbisPqExitCleanup.disbandForEvent(eim);
 }
 
 function monsterValue(eim, mobId) {
@@ -280,6 +299,7 @@ function end(eim) {
     for (var i = 0; i < party.size(); i++) {
         playerExit(eim, party.get(i));
     }
+    OrbisPqExitCleanup.cleanupEvent(eim);
     eim.dispose();
 }
 

@@ -69,6 +69,7 @@ import org.gms.server.partyquest.AriantColiseum;
 import org.gms.server.partyquest.MonsterCarnival;
 import org.gms.server.partyquest.Pyramid;
 import org.gms.server.partyquest.Pyramid.PyramidMode;
+import org.gms.net.packet.Packet;
 import org.gms.util.PacketCreator;
 import org.gms.util.I18nUtil;
 
@@ -91,6 +92,14 @@ public class NPCConversationManager extends AbstractPlayerInteraction {
     private String getText;
     private boolean itemScript;
     private List<PartyCharacter> otherParty;
+    /**
+     * 静默对话（上游 OPQ「零 NPC 窗」口径）：为 {@code true} 时**不发任何 NPC 对话弹窗包**
+     * （{@link #sendNpcPacket} 全部吞掉），脚本逻辑与副作用（发道具/经验/通关标记）照常执行。
+     *
+     * <p>仅由机器人代点的静默通道（{@code AbstractPlayerInteraction.openNpcSilent} →
+     * {@code NPCScriptManager} 的静默标记）置位；真人手动点 NPC 一律为 {@code false}，行为不变。
+     */
+    private volatile boolean silentDialog;
     private static final GachaponService gachaponService = ServerManager.getApplicationContext().getBean(GachaponService.class);
 
     private final Map<Integer, String> npcDefaultTalks = new HashMap<>();
@@ -152,24 +161,35 @@ public class NPCConversationManager extends AbstractPlayerInteraction {
         getClient().sendPacket(PacketCreator.enableActions());
     }
 
+    /** 置为静默对话（不发 NPC 弹窗包）。仅静默代点通道调用，见 {@link #silentDialog}。 */
+    public void markSilentDialog() {
+        this.silentDialog = true;
+    }
+
+    private void sendNpcPacket(Packet packet) {
+        if (!silentDialog) {
+            getClient().sendPacket(packet);
+        }
+    }
+
     public void sendNext(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 01", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 01", (byte) 0));
     }
 
     public void sendPrev(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 00", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 00", (byte) 0));
     }
 
     public void sendNextPrev(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 01", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 01", (byte) 0));
     }
 
     public void sendOk(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 00", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 00", (byte) 0));
     }
 
     public void sendDefault() {
@@ -178,58 +198,58 @@ public class NPCConversationManager extends AbstractPlayerInteraction {
 
     public void sendYesNo(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 1, text, "", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 1, text, "", (byte) 0));
     }
 
     public void sendAcceptDecline(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0x0C, text, "", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0x0C, text, "", (byte) 0));
     }
 
     public void sendSimple(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 4, text, "", (byte) 0));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 4, text, "", (byte) 0));
     }
 
     public void sendNext(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 01", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 01", speaker));
     }
 
     public void sendPrev(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 00", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 00", speaker));
     }
 
     public void sendNextPrev(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 01", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "01 01", speaker));
     }
 
     public void sendOk(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 00", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0, text, "00 00", speaker));
     }
 
     public void sendYesNo(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 1, text, "", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 1, text, "", speaker));
     }
 
     public void sendAcceptDecline(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 0x0C, text, "", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 0x0C, text, "", speaker));
     }
 
     public void sendSimple(String text, byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalk(npc, (byte) 4, text, "", speaker));
+        sendNpcPacket(PacketCreator.getNPCTalk(npc, (byte) 4, text, "", speaker));
     }
 
     public void sendStyle(String text, int[] styles) {
         if (styles.length > 0) {
             nextLevelContext.clear();
-            getClient().sendPacket(PacketCreator.getNPCTalkStyle(npc, text, styles));
+            sendNpcPacket(PacketCreator.getNPCTalkStyle(npc, text, styles));
         } else {    // thanks Conrad for noticing empty styles crashing players
             sendOk("Sorry, there are no options of cosmetics available for you here at the moment.");
             dispose();
@@ -238,21 +258,21 @@ public class NPCConversationManager extends AbstractPlayerInteraction {
 
     public void sendGetNumber(String text, int def, int min, int max) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalkNum(npc, text, def, min, max));
+        sendNpcPacket(PacketCreator.getNPCTalkNum(npc, text, def, min, max));
     }
 
     public void sendGetText(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalkText(npc, text, ""));
+        sendNpcPacket(PacketCreator.getNPCTalkText(npc, text, ""));
     }
     public void sendGetNumber(String text, int def, int min, int max,byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalkNum(npc, text, def, min, max,speaker));
+        sendNpcPacket(PacketCreator.getNPCTalkNum(npc, text, def, min, max,speaker));
     }
 
     public void sendGetText(String text,byte speaker) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getNPCTalkText(npc, text, "",speaker));
+        sendNpcPacket(PacketCreator.getNPCTalkText(npc, text, "",speaker));
     }
     /*
      * 0 = ariant colliseum
@@ -265,7 +285,7 @@ public class NPCConversationManager extends AbstractPlayerInteraction {
      */
     public void sendDimensionalMirror(String text) {
         nextLevelContext.clear();
-        getClient().sendPacket(PacketCreator.getDimensionalMirror(text));
+        sendNpcPacket(PacketCreator.getDimensionalMirror(text));
     }
 
     public void setGetText(String text) {

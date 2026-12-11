@@ -13,6 +13,7 @@ import org.gms.soloMapling.movement.MovementStructures.MovementRecordingRaw;
 import java.io.BufferedReader;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;

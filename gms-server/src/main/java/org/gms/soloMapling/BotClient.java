@@ -1,14 +1,23 @@
 package org.gms.soloMapling;
 
+import java.util.concurrent.atomic.AtomicInteger;
+import org.gms.client.Character;
 import org.gms.client.Client;
 import org.gms.net.packet.Packet;
 
 /**
- * 机器人专用的共享无头客户端。
+ * 机器人专用的无头客户端。
  *
- * <p>一个进程里所有机器人共用一个实例：它们没有 socket，也不需要 socket。
- * 只有 {@code world} / {@code channel} 是真正有用的（决定 {@link #getChannelServer()}
- * 路由到哪个频道），其余元数据全部传空。
+ * <p>两种用法：
+ * <ul>
+ *   <li>{@link BotGeneration#getBotClient()} 的<b>共享路由客户端</b>：只用来查
+ *       {@code getChannelServer()}/{@code getMapFactory()}，永远不挂 player；</li>
+ *   <li>{@link #forBot(int, int)} 的<b>每机器人私有客户端</b>：上线时 {@link #attach(Character)}
+ *       把角色挂成 {@code getPlayer()}，让通用服务端代码（反应堆掉落、背包搬运、地图脚本、
+ *       NPC 对话表…）拿到正确的「当前角色」。上游 open-source 的 HeadlessClient 就是这个模型。</li>
+ * </ul>
+ *
+ * <p>两者都没有 socket，也不需要 socket；{@code world}/{@code channel} 决定频道路由。
  *
  * <p>四个覆写都是「防止基类踩空」：
  * <ul>
@@ -20,8 +29,8 @@ import org.gms.net.packet.Packet;
  *   <li>{@link #disconnectSession}/{@link #closeSession} —— 基类会 close 真正的 ioChannel。</li>
  * </ul>
  *
- * <p>⚠️ {@code remoteAddress} 必须与任何真实账号、其他机器人都不重名
- * （SessionCoordinator 拿它当 hwid 缓存的键），这里固定用 {@code bot-headless}。
+ * <p>⚠️ {@code remoteAddress} 必须与任何真实账号、其他机器人都不能重名
+ * （SessionCoordinator 拿它当 hwid 缓存的键），私有客户端按 {@code bot-headless#序号} 生成。
  *
  * @author WorkBuddy
  * @since 2026-10-17
@@ -29,13 +38,57 @@ import org.gms.net.packet.Packet;
 public class BotClient extends Client {
 
     /**
-     * 无头客户端的固定远端标识，切勿用于真实连接。
+     * 无头客户端的固定远端标识前缀，切勿用于真实连接。
      */
     public static final String REMOTE_ADDRESS = "bot-headless";
 
+    /**
+     * 会话序号：每个机器人一个客户端，{@code remoteAddress} 必须互不相同
+     * （SessionCoordinator 拿它当 hwid 缓存的键）。
+     */
+    private static final AtomicInteger SESSION_SEQ = new AtomicInteger();
+
+    /**
+     * 共用的「路由」客户端：只用来查频道 / 地图工厂，永远不挂 player。
+     */
     public BotClient(int world, int channel) {
         // (Type, sessionId, remoteAddress, PacketProcessor, world, channel)
-        super(null, -1L, REMOTE_ADDRESS, null, world, channel);
+        this(world, channel, REMOTE_ADDRESS);
+    }
+
+    private BotClient(int world, int channel, String remoteAddress) {
+        super(null, -1L, remoteAddress, null, world, channel);
+    }
+
+    /**
+     * 给一个机器人开私有客户端。
+     *
+     * <p>每个机器人必须独享一个 Client，并在上线时 {@link #attach(Character)} 把 player 挂上——
+     * 服务端大量通用代码（反应堆掉落、{@code InventoryManipulator}、地图脚本、NPC 对话管理…）
+     * 都以 {@code client.getPlayer()} 为上下文。共用一个客户端且 player 恒为 null 时，
+     * 这些路径要么直接 return、要么 NPE，OPQ 的云片掉落/拾取/交接全卡死在这上面。
+     */
+    public static BotClient forBot(int world, int channel) {
+        return new BotClient(world, channel, REMOTE_ADDRESS + "#" + SESSION_SEQ.incrementAndGet());
+    }
+
+    /**
+     * 机器人上线后把角色挂到自己的客户端上，使 {@code getPlayer()} 恒等于自己。
+     *
+     * <p>顺带把 {@code accID} 对齐成角色所属账号：真人的 {@code client.getAccID()} 一直等于
+     * 当前角色的 accountId，机器人也照此维护，免得有代码拿两者比较时对不上。
+     */
+    public void attach(Character bot) {
+        setPlayer(bot);
+        setAccID(bot == null ? 0 : bot.getAccountId());
+    }
+
+    /**
+     * 机器人下线时摘掉角色，避免残留引用。
+     */
+    public void detach() {
+        setPlayer(null);
+        setAccID(0);
     }
 
     @Override

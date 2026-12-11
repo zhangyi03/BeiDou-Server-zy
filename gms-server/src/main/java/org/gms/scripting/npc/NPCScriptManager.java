@@ -49,6 +49,20 @@ public class NPCScriptManager extends AbstractScriptManager {
     private final Map<Client, NPCConversationManager> cms = new HashMap<>();
     private final Map<Client, Invocable> scripts = new HashMap<>();
 
+    /**
+     * 「紧接着这次同步 NPC 脚本启动 = 静默对话」标记（仅当前线程有效）。
+     *
+     * <p>由 {@code AbstractPlayerInteraction.openNpcSilent} 在调用同步 {@link #start} 前置位、{@code finally}
+     * 复位；{@link #start(Client, int, int, String, Character, boolean, String)} 在同一线程读到置位后给新建的
+     * {@link NPCConversationManager} 打上静默标记——脚本照常跑（发道具/经验/通关标记），但一个 NPC 弹窗包都不发。
+     */
+    private static final ThreadLocal<Boolean> SILENT_OPEN = new ThreadLocal<>();
+
+    /** 标记本线程「紧接着的同步 NPC 启动」是否为静默对话。 */
+    public static void markSilentOpen(boolean silent) {
+        SILENT_OPEN.set(silent);
+    }
+
     public static NPCScriptManager getInstance() {
         return instance;
     }
@@ -116,6 +130,9 @@ public class NPCScriptManager extends AbstractScriptManager {
     private boolean start(Client c, int npc, int oid, String fileName, Character chr, boolean itemScript, String engineName) {
         try {
             final NPCConversationManager cm = new NPCConversationManager(c, npc, oid, fileName, itemScript);
+            if (Boolean.TRUE.equals(SILENT_OPEN.get())) {
+                cm.markSilentDialog();
+            }
             if (cms.containsKey(c)) {
                 dispose(c);
             }

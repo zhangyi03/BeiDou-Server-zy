@@ -2,7 +2,11 @@ package org.gms.soloMapling.ArtificialPlayer.BotCommandsPack;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.gms.client.Character;
 import org.gms.client.inventory.Inventory;
@@ -30,6 +34,75 @@ import org.gms.util.PacketCreator;
 public final class DropCommands {
 
     private DropCommands() {
+    }
+
+    // ------------------------------------------------------------------ 优先拾取 / 队伍掉落许可
+    //
+    // OPQ 的碎片交接流程（OrbisPqTask.arm / priorityPickup）依赖这两组标记：
+    // 指派某个机器人优先去捡指定道具，其余机器人不抢。
+    // 本工程的 pickup 不做归属校验（见下方 pickup 实现），所以「允许捡队友掉落」只是语义占位，
+    // 保留记录是为了与上游 OrbisPqTask 的行为约定一致。
+
+    private static final Map<Integer, Set<Integer>> PRIORITY_LOOT_ITEMS = new ConcurrentHashMap<>();
+    private static final Map<Integer, Set<Integer>> PARTY_LOOT_ALLOWANCE = new ConcurrentHashMap<>();
+
+    public static void markPriorityLoot(int botId, int itemId) {
+        if (itemId > 0) {
+            PRIORITY_LOOT_ITEMS.computeIfAbsent(botId, ignored -> ConcurrentHashMap.newKeySet()).add(itemId);
+        } else {
+            PRIORITY_LOOT_ITEMS.remove(botId);
+        }
+    }
+
+    public static void markPriorityLoot(int botId, Collection<Integer> itemIds) {
+        if (itemIds == null) {
+            return;
+        }
+        for (Integer itemId : itemIds) {
+            if (itemId != null && itemId > 0) {
+                markPriorityLoot(botId, itemId);
+            }
+        }
+    }
+
+    public static void clearPriorityLoot(int botId, int itemId) {
+        Set<Integer> items = PRIORITY_LOOT_ITEMS.get(botId);
+        if (items == null) {
+            return;
+        }
+        items.remove(itemId);
+        if (items.isEmpty()) {
+            PRIORITY_LOOT_ITEMS.remove(botId, items);
+        }
+    }
+
+    public static void clearPriorityLoot(int botId) {
+        PRIORITY_LOOT_ITEMS.remove(botId);
+    }
+
+    public static boolean hasPriorityLoot(int botId) {
+        Set<Integer> items = PRIORITY_LOOT_ITEMS.get(botId);
+        return items != null && !items.isEmpty();
+    }
+
+    public static boolean isPriorityLootItem(int botId, int itemId) {
+        Set<Integer> items = PRIORITY_LOOT_ITEMS.get(botId);
+        return items != null && items.contains(itemId);
+    }
+
+    public static void allowPartyDropsOf(int botId, int itemId) {
+        PARTY_LOOT_ALLOWANCE.computeIfAbsent(botId, ignored -> ConcurrentHashMap.newKeySet()).add(itemId);
+    }
+
+    public static void revokePartyDropsOf(int botId, int itemId) {
+        Set<Integer> items = PARTY_LOOT_ALLOWANCE.get(botId);
+        if (items == null) {
+            return;
+        }
+        items.remove(itemId);
+        if (items.isEmpty()) {
+            PARTY_LOOT_ALLOWANCE.remove(botId, items);
+        }
     }
 
     /**
@@ -205,8 +278,39 @@ public final class DropCommands {
         return found;
     }
 
-    private static boolean pickup(Character bot, MapleMap map, MapItem mapItem, Point me) {
-        mapItem.lockItem();
+    /** 别人丢的物品在多久之后变成任何人可捡（与原版掉落保护期一致）。 */
+    private static final long FFA_OWNER_PROTECT_MS = 15_000;
+
+    /**
+     * 这件地上的东西机器人现在有没有资格捡。
+     *
+     * <p>三种情况可以捡：自己的掉落、无主/公有掉落（{@code dropType == 2}）、以及过了
+     * 15 秒保护期的他人掉落。给练级机器人的「边打边捡」判断用。
+     */
+    public static boolean botCanLoot(Character bot, MapItem mapItem) {
+        if (bot == null || mapItem == null || mapItem.isPickedUp() || mapItem.getPosition() == null) {
+            return false;
+        }
+        if (mapItem.getOwnerId() == bot.getId()) {
+            return true;
+        }
+        return mapItem.getDropType() == 2
+                || System.currentTimeMillis() - mapItem.getDropTime() >= FFA_OWNER_PROTECT_MS;
+    }
+
+    /**
+     * 捡起指定的单件掉落（调用方负责节奏控制，别一口气清屏）。
+     *
+     * @return 是否真的进了背包（背包满或已被别人捡走时返回 {@code false}，物品留在地上）
+     */
+    public static boolean botLootSingleDrop(Character bot, MapItem mapItem) {
+        if (bot == null || bot.getMap() == null || mapItem == null || mapItem.isPickedUp()) {
+            return false;
+        }
+        return pickup(bot, bot.getMap(), mapItem, bot.getPosition());
+    }
+
+    private static boolean pickup(Character bot, MapleMap map, MapItem mapItem, Point me) {        mapItem.lockItem();
         try {
             if (mapItem.isPickedUp()) {
                 return false;

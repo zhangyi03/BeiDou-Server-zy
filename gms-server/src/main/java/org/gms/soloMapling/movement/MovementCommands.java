@@ -2,6 +2,9 @@ package org.gms.soloMapling.movement;
 
 import org.gms.client.Character;
 import org.gms.net.packet.InPacket;
+import org.gms.soloMapling.ArtificialPlayer.BotRuntime.BotLogThrottle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.gms.server.maps.Foothold;
 import org.gms.server.maps.Portal;
 import org.gms.soloMapling.ArtificialPlayer.BotHelpers;
@@ -49,6 +52,8 @@ import static org.gms.soloMapling.movement.NavigationSystem.PathFinder.getNavEle
 import static org.gms.soloMapling.server.DebugUtil.debugprint;
 
 public class MovementCommands {
+
+    private static final Logger log = LoggerFactory.getLogger(MovementCommands.class);
 
     private static final ConcurrentHashMap<Integer, Boolean> movementInterruptFlags = new ConcurrentHashMap<>();
 
@@ -332,7 +337,10 @@ public class MovementCommands {
     }
 
     public static void pathFinderBeta(Character fakechar, Point endPt) {
-        if (!tryAcquireMovementLock(fakechar)) return;
+        if (!tryAcquireMovementLock(fakechar)) {
+            logLockBusy(fakechar, "pathFinderBeta");
+            return;
+        }
         try {
             pathFinderBetaUnlocked(fakechar, endPt);
         } finally {
@@ -354,7 +362,10 @@ public class MovementCommands {
     // AerialPathResult so the caller can drive the vertical interaction after arrival.
     // Returns null if no ground point was within the Y tolerance.
     public static PathFinder.AerialPathResult pathFinderBetaAerial(Character fakechar, Point aerialPt) {
-        if (!tryAcquireMovementLock(fakechar)) return null;
+        if (!tryAcquireMovementLock(fakechar)) {
+            logLockBusy(fakechar, "pathFinderBetaAerial");
+            return null;
+        }
         try {
             int mapId = fakechar.getMapId();
             Point start = fakechar.getPosition();
@@ -591,6 +602,22 @@ public class MovementCommands {
     public static boolean isBotMoving(Character fakechar) {
         AtomicBoolean lock = movementLocks.get(fakechar.getId());
         return lock != null && lock.get();
+    }
+
+    /**
+     * 诊断用：移动锁被别人占住时，pathFinder* 会静默 return，调用方只能看到「机器人一动不动」。
+     * 这里补一条限流 warn 把入口名 / 机器人 / 地图 / 锁状态暴露出来，便于定位是哪条链路泄漏了锁。
+     */
+    private static void logLockBusy(Character fakechar, String entry) {
+        if (fakechar == null) {
+            return;
+        }
+        if (!BotLogThrottle.due("movement-lock-busy." + fakechar.getId() + "." + entry, 10_000L)) {
+            return;
+        }
+        log.warn("lock-busy entry={} bot={} oid={} map={} pos={} moving={}",
+                entry, fakechar.getName(), fakechar.getId(), fakechar.getMapId(),
+                fakechar.getPosition(), isBotMoving(fakechar));
     }
 
     // ── Chair ──────────────────────────────────────────────────────────

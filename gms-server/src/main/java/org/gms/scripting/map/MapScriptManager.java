@@ -23,6 +23,7 @@ package org.gms.scripting.map;
 
 import org.gms.client.Character;
 import org.gms.client.Client;
+import org.gms.soloMapling.BotClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.gms.scripting.AbstractScriptManager;
@@ -50,9 +51,12 @@ public class MapScriptManager extends AbstractScriptManager {
         if (c == null) {
             return false;
         }
-        // 无头客户端（机器人）没有 player：机器人共用一个 BotClient，从来不走 Client#setPlayer，
-        // 而地图脚本的 MapScriptMethods 全程以「当前角色」为上下文。这里取不到角色就直接跳过，
-        // 否则 firstUser 分支会在 chr.getMapId() 上 NPE，把整个机器人上线流程打断。
+        // 地图脚本是给真人走的（onFirstUserEnter 会建 NPC / 布怪、onUserEnter 会弹对话、传送），
+        // 机器人不该触发它们。以前是靠「无头客户端 getPlayer() 恒为 null」天然挡掉，
+        // 现在每个机器人都有自己的客户端且 player 非空，必须按客户端类型显式跳过。
+        if (c instanceof BotClient) {
+            return false;
+        }
         Character chr = c.getPlayer();
         if (chr == null) {
             return false;

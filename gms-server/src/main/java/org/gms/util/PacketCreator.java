@@ -1803,7 +1803,23 @@ public class PacketCreator {
         return p;
     }
 
+    /**
+     * 掉落动画包（无延迟，落地帧立即下发）。
+     */
     public static Packet dropItemFromMapObject(Character player, MapItem drop, Point dropfrom, Point dropto, byte mod) {
+        return dropItemFromMapObject(player, drop, dropfrom, dropto, mod, (short) 0);
+    }
+
+    /**
+     * 掉落动画包，可指定落地延迟。
+     *
+     * <p>机器人击杀怪物时伤害数字要过 {@code hitDelay} 才落地，掉落若立刻出现会「怪物还没消失
+     * 金币就掉出来了」。这个重载让金币与伤害数字同步。
+     *
+     * @param delay 落地延迟（毫秒），{@code 0} 等价于原 5 参版本
+     */
+    public static Packet dropItemFromMapObject(Character player, MapItem drop, Point dropfrom, Point dropto, byte mod,
+                                               short delay) {
         int dropType = drop.getDropType();
         if (drop.hasClientsideOwnership(player) && dropType < 3) {
             dropType = 2;
@@ -1821,7 +1837,7 @@ public class PacketCreator {
 
         if (mod != 2) {
             p.writePos(dropfrom);
-            p.writeShort(0);//Fh?
+            p.writeShort(delay);
         }
         if (drop.getMeso() == 0) {
             addExpirationTime(p, drop.getItem().getExpiration());

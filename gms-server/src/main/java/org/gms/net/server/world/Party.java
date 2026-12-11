@@ -32,8 +32,10 @@ import org.gms.scripting.event.EventInstanceManager;
 import org.gms.server.maps.Door;
 import org.gms.server.maps.MapleMap;
 import org.gms.server.partyquest.MonsterCarnival;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqExitCleanup;
 import org.gms.util.PacketCreator;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -381,6 +383,10 @@ public class Party {
 
         if (party != null && partyplayer != null) {
             if (partyplayer.getId() == party.getLeaderId()) {
+                // 解散前抓成员快照：updateParty(DISBAND) 之后 world 里的 party 已被移除，
+                // 机器人也不会收到任何客户端通知，收尾需要原始名单。
+                List<PartyCharacter> disbandedMembers = new ArrayList<>(party.getMembers());
+
                 c.getWorldServer().removeMapPartyMembers(party.getId());
 
                 MonsterCarnival mcpq = player.getMonsterCarnival();
@@ -394,6 +400,10 @@ public class Party {
                 if (eim != null) {
                     eim.disbandParty();
                 }
+
+                // 队长已先出副本时 getEventInstance() 为 null，脚本收不到 disbandParty，
+                // 机器人会「退了队但仍站在副本图里」，这里统一送回大厅（机器人无客户端，不会自己走）。
+                OrbisPqExitCleanup.onPartyDisbanded(disbandedMembers);
             } else {
                 MapleMap map = player.getMap();
                 if (map != null) {

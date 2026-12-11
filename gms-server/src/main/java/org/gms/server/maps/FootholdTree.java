@@ -193,6 +193,21 @@ public class FootholdTree {
         return null;
     }
 
+    /**
+     * 递归收集本节点及其所有子节点下的全部 foothold。
+     * 每次调用都会新建列表，调用方如需缓存请自行处理。
+     */
+    public List<Foothold> getAllFootholds() {
+        List<Foothold> all = new LinkedList<>(footholds);
+        if (nw != null) {
+            all.addAll(nw.getAllFootholds());
+            all.addAll(ne.getAllFootholds());
+            all.addAll(sw.getAllFootholds());
+            all.addAll(se.getAllFootholds());
+        }
+        return all;
+    }
+
     public int getX1() {
         return p1.x;
     }

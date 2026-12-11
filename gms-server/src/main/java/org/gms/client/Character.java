@@ -4997,6 +4997,41 @@ public class Character extends AbstractCharacterObject {
         return localluk;
     }
 
+    /**
+     * 面板移动速度总和（基础 100 + 装备 speed + SPEED buff）。
+     * 机器人移动系统按它推算跳跃/滑行距离。
+     */
+    public int getTotalMoveSpeedStat() {
+        int total = 100;
+        for (Item item : getInventory(InventoryType.EQUIPPED)) {
+            if (item instanceof Equip equip) {
+                total += equip.getSpeed();
+            }
+        }
+        Integer speedBuff = getBuffedValue(BuffStat.SPEED);
+        if (speedBuff != null) {
+            total += speedBuff;
+        }
+        return Math.max(1, total);
+    }
+
+    /**
+     * 面板跳跃力总和（基础 100 + 装备 jump + JUMP buff）。
+     */
+    public int getTotalJumpStat() {
+        int total = 100;
+        for (Item item : getInventory(InventoryType.EQUIPPED)) {
+            if (item instanceof Equip equip) {
+                total += equip.getJump();
+            }
+        }
+        Integer jumpBuff = getBuffedValue(BuffStat.JUMP);
+        if (jumpBuff != null) {
+            total += jumpBuff;
+        }
+        return Math.max(1, total);
+    }
+
     public int getTotalMagic() {
         return localmagic;
     }

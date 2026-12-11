@@ -4746,12 +4746,12 @@
         <string name="n1" value="回去吧，入侵者！不要招惹混沌之王奈特的愤怒！"/>
     </imgdir>
     <imgdir name="2104">
-        <string name="n0" value="Welcome to BeiDou~！"/>
-        <string name="n1" value="Are you asking why you were born here? That&apos;s because before the MapleStory version 055, all new players came here!"/>
-        <string name="func" value="Beginner&apos;s guide of Maple BeiDou"/>
-        <string name="n2" value="Does it evoke any memories of your childhood?"/>
-        <string name="n3" value="Click on me, and I&apos;ll take you on a journey through memories!"/>
-        <string name="name" value="NapSleep"/>
+        <string name="n0" value="欢迎来到北斗冒险岛~！"/>
+        <string name="n1" value="你问为什么你出生在这里吗？那是因为冒险岛055版本前，新手都来到这里！"/>
+        <string name="func" value="北斗冒险岛萌新指引"/>
+        <string name="n2" value="有没有唤起你童年的回忆呢？"/>
+        <string name="n3" value="点击我，我将带你开启回忆的旅程！"/>
+        <string name="name" value="昨日酣睡"/>
     </imgdir>
     <imgdir name="2110000">
         <string name="name" value="罗森"/>

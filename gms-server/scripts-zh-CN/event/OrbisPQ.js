@@ -44,6 +44,10 @@ if(GameConfig.getServerBoolean("use_enable_party_level_limit_lift")) {  //如果
     minLevel = 1 , maxLevel = 999;
 }
 
+// 新版女神之塔机器人任务链（@nvshen）的接入点：队长进图自动开局、离场统一收尾
+const OrbisPqAutoStart = Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqAutoStart');
+const OrbisPqExitCleanup = Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqExitCleanup');
+
 function init() {
     setEventRequirements();
 }
@@ -198,6 +202,9 @@ function playerEntry(eim, player) {
 
     var texttt = "你好，我是女神的内侍官#e#b帮佣易克#n#k。\r\n别紧张，你现在还看不到我。\r\n当女神石化时，我也同时失去了力量，所以现在你只能看到我微弱的闪光。\r\n如果你能收集到魔法云的力量，我就能恢复形体变回原样。\r\n请帮我收集 #b#e20#n#k 朵 #b#e#v4001063##t4001063##k#n 带回来。";
     player.getAbstractPlayerInteraction().npcTalk(2013001, texttt);
+
+    // 队长进图后按当前地图自动拉起机器人任务链（无机器人时内部直接跳过）
+    OrbisPqAutoStart.onPlayerEntry(eim, player);
 }
 
 function scheduledTimeout(eim) {
@@ -209,6 +216,7 @@ function scheduledTimeout(eim) {
 }
 
 function playerUnregistered(eim, player) {
+    OrbisPqExitCleanup.cleanupParticipant(eim, player);
     player.cancelEffect(2022090);
     player.cancelEffect(2022091);
     player.cancelEffect(2022092);
@@ -234,6 +242,9 @@ function changedMap(eim, player, mapid) {
         } else {
             eim.unregisterPlayer(player);
         }
+    } else {
+        // 队长换到副本内的下一张图时，按新地图重新规划关卡任务
+        OrbisPqAutoStart.onLeaderChangedMap(eim, player, mapid);
     }
 }
 
@@ -275,7 +286,11 @@ function leftParty(eim, player) {
 function disbandParty(eim) {
     if (!eim.isEventCleared()) {
         end(eim);
+        return;
     }
+    // 通关后解散队伍：原版什么都不做（真人可以继续留在奖励房翻箱子），
+    // 但机器人不是事件成员，没人送它们出去，会一直待在副本图里，这里显式收尾。
+    OrbisPqExitCleanup.disbandForEvent(eim);
 }
 
 function monsterValue(eim, mobId) {
@@ -287,6 +302,7 @@ function end(eim) {
     for (var i = 0; i < party.size(); i++) {
         playerExit(eim, party.get(i));
     }
+    OrbisPqExitCleanup.cleanupEvent(eim);
     eim.dispose();
 }
 

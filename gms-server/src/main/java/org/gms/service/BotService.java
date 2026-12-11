@@ -30,7 +30,7 @@ import org.gms.soloMapling.ArtificialPlayer.BotPartySystem.BotPartyQueue;
 import org.gms.soloMapling.ArtificialPlayer.BotTier;
 import org.gms.soloMapling.ArtificialPlayer.BotTierStore;
 import org.gms.soloMapling.ArtificialPlayer.BotType;
-import org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OPQBot;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.GrindBot;
 import org.gms.soloMapling.ArtificialPlayer.BotDecoratorSystem.BotDecorate;
 import org.gms.soloMapling.ArtificialPlayer.BotShopSystem.BotShop;
 import org.gms.soloMapling.server.BotTickService;
@@ -404,8 +404,9 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
     /**
      * 按 {@code bot_type} 挂上对应的行为大脑。
      *
-     * <p>目前只接了组队任务（OPQ）；其余类型还是「站桩 + 各自的特化动作」（比如摆摊在
-     * {@link #spawnOne} 里直接铺摊），等以后移植时往这里加分支即可。
+     * <p>组队任务（OPQ）自 2026-12 起改走 {@code @nvshen} 任务链，不再挂常驻大脑；
+     * 打怪练级（训练机器人）仍挂 {@link GrindBot}。其余类型还是「站桩 + 各自的特化动作」
+     * （比如摆摊在 {@link #spawnOne} 里直接铺摊），等以后移植时往这里加分支即可。
      */
     private void startBrain(BotProfileDO profile, Character bot) {
         BotBrain brain = null;
@@ -414,7 +415,14 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
                 log.warn("[BotService] 机器人 {} 等级 {}，不在天空之城组队任务要求的 51~70 区间，进不了副本",
                         bot.getName(), bot.getLevel());
             }
-            brain = new OPQBot(bot, lobbyStation(profile));
+            // 新版女神之塔走 @nvshen 任务链（OrbisPqTask + OrbisStage*Task），不再需要常驻大脑：
+            // 机器人刷到招募大厅后，由队长在副本图内执行 @nvshen 拉起整队，全程由任务链驱动。
+            // 这里刻意不挂 brain，避免和任务租约（BotTaskMode.Lease）抢同一个机器人的控制权。
+            log.info("[BotService] 机器人 {}（cid={}）按新版 OPQ 处理：不挂常驻大脑，等待 @nvshen 拉起",
+                    bot.getName(), bot.getId());
+            return;
+        } else if (BotType.TRAINING_BOT.name().equalsIgnoreCase(profile.getBotType())) {
+            brain = new GrindBot(bot);
         }
         if (brain == null) {
             return;
@@ -429,10 +437,11 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
     /**
      * 组队任务机器人在招募大厅（200080101）的站位。
      *
-     * <p>直接取 web 端「机器人列表」里这台机器配的 {@code spawn_x / spawn_y}：
-     * 进大厅后它就站在那儿不动，只有被撞开/被传送带偏才走回去。
-     * 两者都是 0（或没配）时返回 {@code null}，由 {@code OPQBot} 用自己的兜底点。
+     * <p>直接取 web 端「机器人列表」里这台机器配的 {@code spawn_x / spawn_y}。
+     * 新版女神之塔由 {@code @nvshen} 任务链在副本内接管站位，这个方法目前没有调用方，
+     * 保留给其它需要「按配置落到大厅固定点」的组队任务类型复用。
      */
+    @SuppressWarnings("unused")
     private static Point lobbyStation(BotProfileDO profile) {
         Integer x = profile.getSpawnX();
         Integer y = profile.getSpawnY();
@@ -445,10 +454,13 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
     private void stopBrain(BotProfileDO profile, Character bot) {
         BotBrain brain = runningBrains.remove(profile.getId());
         if (brain == null) {
+            // 新版 OPQ 不挂常驻大脑，停机时只需清掉 tick/队列并按类型收尾即可
+            BotTickService.unregister(bot.getId());
+            BotPartyQueue.clear(bot.getId());
             return;
         }
-        if (brain instanceof OPQBot opqBot) {
-            opqBot.dispose();
+        if (brain instanceof GrindBot grindBot) {
+            grindBot.dispose();
         } else {
             brain.setRunning(false);
         }

@@ -66,6 +66,8 @@ import org.gms.net.server.task.ServerMessageTask;
 import org.gms.net.server.task.TimedMapObjectTask;
 import org.gms.net.server.task.TimeoutTask;
 import org.gms.net.server.task.WeddingReservationTask;
+import org.gms.soloMapling.ArtificialPlayer.BotHelpers;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqExitCleanup;
 import org.gms.util.*;
 import org.gms.util.packets.Fishing;
 import org.slf4j.Logger;
@@ -1006,6 +1008,19 @@ public class World {
                 party.updateMember(target);
                 break;
             case CHANGE_LEADER:
+                Character botLeader = target == null ? null : target.getPlayer();
+                if (botLeader != null && BotHelpers.isBot(botLeader)) {
+                    // 队长位落到机器人身上：机器人不会带队/不会点解散，直接解散队伍并把副本里的机器人送回大厅。
+                    // 注意必须 return，不能 break —— 方法末尾的 updateParty(party, operation, target)
+                    // 会把刚清空的队伍关系重新挂回每个成员。
+                    party.setLeader(target);
+                    List<PartyCharacter> inheritedMembers = new ArrayList<>(party.getMembers());
+                    updateParty(partyid, PartyOperation.DISBAND, target);
+                    int lobby = OrbisPqExitCleanup.onPartyDisbanded(inheritedMembers);
+                    log.info("[BotParty] bot-inherited-leader bot={} party={} members={} lobby={}",
+                            botLeader.getName(), partyid, inheritedMembers.size(), lobby);
+                    return;
+                }
                 Character mc = party.getLeader().getPlayer();
                 if (mc != null) {
                     EventInstanceManager eim = mc.getEventInstance();

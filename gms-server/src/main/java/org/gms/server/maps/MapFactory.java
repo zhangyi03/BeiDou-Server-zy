@@ -168,6 +168,12 @@ public class MapFactory {
 
         map.setFieldLimit(DataTool.getInt(infoData.getChildByPath("fieldLimit"), 0));
         map.setMobInterval((short) DataTool.getInt(infoData.getChildByPath("createMobInterval"), 5000));
+        // 机器人移动系统要读的地形属性：游泳图（物理引擎不用重力）与斜坡速度系数。
+        map.setSwim(DataTool.getInt(infoData.getChildByPath("swim"), 0) != 0);
+        Data footholdSpeedData = infoData.getChildByPath("fs");
+        if (footholdSpeedData != null) {
+            map.setFootholdSpeed(DataTool.getFloat(footholdSpeedData));
+        }
         PortalFactory portalFactory = new PortalFactory();
         for (Data portal : mapData.getChildByPath("portal")) {
             map.addPortal(portalFactory.makePortal(DataTool.getInt(portal.getChildByPath("pt")), portal));
@@ -214,6 +220,8 @@ public class MapFactory {
                     Foothold fh = new Foothold(new Point(x1, y1), new Point(x2, y2), Integer.parseInt(footHold.getName()));
                     fh.setPrev(DataTool.getInt(footHold.getChildByPath("prev")));
                     fh.setNext(DataTool.getInt(footHold.getChildByPath("next")));
+                    // 机器人导航用：该段地板禁止下跳（WZ 的 forbidFallDown）
+                    fh.setForbidFallDown(DataTool.getInt(footHold.getChildByPath("forbidFallDown"), 0) != 0);
                     if (fh.getX1() < lBound.x) {
                         lBound.x = fh.getX1();
                     }
@@ -235,6 +243,20 @@ public class MapFactory {
             fTree.insert(fh);
         }
         map.setFootholds(fTree);
+
+        // 解析绳子/梯子。原生服务端只让客户端自己处理 ladderRope，服务端从不存 —— 机器人的
+        // 移动系统需要这份数据才能判断「这个位置能不能爬上去」，否则遇到爬绳图只能干等。
+        Data ropeData = mapData.getChildByPath("ladderRope");
+        if (ropeData != null) {
+            for (Data rope : ropeData) {
+                int ropeX = DataTool.getInt(rope.getChildByPath("x"));
+                int ropeY1 = DataTool.getInt(rope.getChildByPath("y1"));
+                int ropeY2 = DataTool.getInt(rope.getChildByPath("y2"));
+                boolean isLadder = DataTool.getInt(rope.getChildByPath("l"), 0) == 1;
+                map.addRope(new Rope(ropeX, ropeY1, ropeY2, isLadder));
+            }
+        }
+
         if (mapData.getChildByPath("area") != null) {
             for (Data area : mapData.getChildByPath("area")) {
                 int x1 = DataTool.getInt(area.getChildByPath("x1"));

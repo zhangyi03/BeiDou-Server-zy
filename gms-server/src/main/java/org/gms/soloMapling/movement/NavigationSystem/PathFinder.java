@@ -9,6 +9,9 @@ import org.gms.soloMapling.movement.MovementStructures.TimeCoordinatePair;
 import org.gms.soloMapling.ArtificialPlayer.BotHelpers;
 
 import org.gms.soloMapling.ArtificialPlayer.BotLogic;
+import org.gms.soloMapling.ArtificialPlayer.BotRuntime.BotLogThrottle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.*;
 import java.util.ArrayList;
@@ -27,6 +30,7 @@ import static org.gms.soloMapling.server.DebugUtil.debugprint;
 
 public class PathFinder {
 
+    private static final Logger log = LoggerFactory.getLogger(PathFinder.class);
 
     private final Character character;
     private final MapleMap map;
@@ -152,7 +156,14 @@ public class PathFinder {
         String mainArear = pickArea(gr, start);
         String endArea = pickArea(gr, end);
         if (mainArear == null || endArea == null) {
-            debugprint("createPath: 找不到起点/终点所在的录制段，本帧放弃。start=", start, "end=", end);
+            String msg = "createPath: 找不到起点/终点所在的录制段，本帧放弃。map=" + mapId
+                    + " rawStart=" + startPoint + " rawEnd=" + endPoint
+                    + " start=" + start + " end=" + end
+                    + " startArea=" + mainArear + " endArea=" + endArea;
+            debugprint(msg);
+            if (BotLogThrottle.due("createPath-empty." + mapId, 10_000L)) {
+                log.warn(msg);
+            }
             return new ArrayList<>();
         }
 
@@ -169,7 +180,17 @@ public class PathFinder {
         }
         // getShortestPath/getRandomPath 在「图里没有这条路径」时会返回 null，
         // 上层是 for-each 消费的，这里统一收敛成空列表 = 这一帧不走。
-        return path == null ? new ArrayList<>() : path;
+        if (path == null) {
+            String msg = "createPath: 录制图里没有这条路径，本帧放弃。map=" + mapId
+                    + " area=" + mainArear + " -> " + endArea
+                    + " start=" + start + " end=" + end;
+            debugprint(msg);
+            if (BotLogThrottle.due("createPath-nopath." + mapId, 10_000L)) {
+                log.warn(msg);
+            }
+            return new ArrayList<>();
+        }
+        return path;
     }
 
     /**

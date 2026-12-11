@@ -28,6 +28,7 @@ import org.gms.client.inventory.InventoryType;
 import org.gms.client.inventory.Item;
 import org.gms.constants.inventory.ItemConstants;
 import org.gms.scripting.AbstractPlayerInteraction;
+import org.gms.scripting.event.EventInstanceManager;
 import org.gms.server.ItemInformationProvider;
 import org.gms.server.TimerManager;
 import org.gms.server.life.LifeFactory;
@@ -308,6 +309,26 @@ public class ReactorActionManager extends AbstractPlayerInteraction {
             return;
         }
         super.mapMessage(type, message);
+    }
+
+    /**
+     * 获取事件实例。
+     *
+     * <p>物品反应堆（reactorType 100）走的是 {@code MapleMap.ActivateItemReactor} 的 5 秒延迟调度，
+     * 调度时只持有 owner 的 {@code Client} 引用。玩家在这 5 秒内下线/换角色/换频道，或者触发方是
+     * 无头 {@code BotClient}，{@code getPlayer()} 即为 null，父类实现会直接 NPE。异常被
+     * {@code ReactorScriptManager.act} 吞掉只打日志：反应堆状态照常推进，但脚本里
+     * {@code rm.getEventInstance().setProperty(...)} 之后的逻辑全部作废 —— OPQ 第 3 阶段
+     * 2008006 反应堆因此没能把 {@code statusStg3} 置 0，Eak 就永远不放行。
+     * 玩家侧取不到实例时回退到反应堆所在地图绑定的事件实例。
+     */
+    @Override
+    public EventInstanceManager getEventInstance() {
+        Character player = this.c == null ? null : this.c.getPlayer();
+        if (player != null && player.getEventInstance() != null) {
+            return player.getEventInstance();
+        }
+        return reactor.getMap() != null ? reactor.getMap().getEventInstance() : null;
     }
 
     public void spawnNpc(int npcId) {

@@ -278,4 +278,12 @@ public class MapId {
     public static final int CRIMSONWOOD_KEEP = 610020006;
     public static final int MU_LUNG_DOJO_HALL = 925020001;
     public static final int EXCLUSIVE_TRAINING_CENTER = 970030000;
+
+    // ---- 打怪机器人的「深区枢纽」：练级地图寻路时的换乘点，见 BotGrindSystem/DeepHub ----
+    /** 蚂蚁洞深处岔口 → 恶魔之眼洞穴 / 蘑菇妈妈之墓。 */
+    public static final int ANT_TUNNEL_PARK = 105070001;
+    /** 时间之路枢纽（路德斯湖深处）→ 被遗忘的时间之路 / 钟楼。 */
+    public static final int PATH_OF_TIME_HUB = 220050300;
+    /** 雪原深处岔口 → 陡峭悬崖 II / 狼之领地 / 死树森林 / 废弃矿坑。 */
+    public static final int SHARP_CLIFF_I = 211040300;
 }

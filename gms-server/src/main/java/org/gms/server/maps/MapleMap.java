@@ -49,6 +49,7 @@ import org.gms.util.NumberTool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.gms.scripting.event.EventInstanceManager;
+import org.gms.soloMapling.BotClient;
 import org.gms.scripting.map.MapScriptManager;
 import org.gms.server.ItemInformationProvider;
 import org.gms.server.StatEffect;
@@ -125,6 +126,12 @@ public class MapleMap {
     private final Map<MobLootEntry, Long> mobLootEntries = new HashMap(20);
     private final List<Runnable> statUpdateRunnables = new ArrayList(50);
     private final List<Rectangle> areas = new ArrayList<>();
+    /** 从 WZ {@code ladderRope} 解析出的绳子/梯子，供机器人移动系统判断可攀爬地形。 */
+    private final List<Rope> ropes = new ArrayList<>();
+    /** 斜坡（foothold）速度系数，来自 WZ {@code info.fs}，默认 1.0。 */
+    private float footholdSpeed = 1.0f;
+    /** 是否是游泳地图，来自 WZ {@code info.swim}。 */
+    private boolean swim = false;
     private FootholdTree footholds = null;
     private Pair<Integer, Integer> xLimits;  // caches the min and max x's with available footholds
     private final Rectangle mapArea = new Rectangle();
@@ -439,11 +446,11 @@ public class MapleMap {
         }
 
         for (Character chr : inRangeCharacters) {
-            // 无头客户端（机器人）共用同一个 BotClient，且从不 setPlayer，
-            // 掉落/生成封包里一旦取 c.getPlayer() 就会 NPE，直接把整段广播打断。
-            // 机器人本来也收不到任何包，跳过即可。
+            // 机器人（无头 BotClient）收不到任何封包，也没必要为它们逐条造包。
+            // 注意：机器人现在有自己的客户端且 player 非空（BotClient#attach），
+            // 不能再靠 getPlayer() == null 判断，必须按客户端类型跳过。
             Client c = chr.getClient();
-            if (c == null || c.getPlayer() == null) {
+            if (c == null || c instanceof BotClient || c.getPlayer() == null) {
                 continue;
             }
             packetbakery.sendPackets(c);
@@ -1168,6 +1175,15 @@ public class MapleMap {
     }
 
     public final void spawnMesoDrop(final int meso, final Point position, final MapObject dropper, final Character owner, final boolean playerDrop, final byte droptype) {
+        spawnMesoDrop(meso, position, dropper, owner, playerDrop, droptype, (short) 0);
+    }
+
+    /**
+     * 生成金币掉落，可指定落地延迟（与机器人攻击的伤害数字同步用）。
+     *
+     * @param delay 落地延迟（毫秒），{@code 0} 等价于 6 参版本
+     */
+    public final void spawnMesoDrop(final int meso, final Point position, final MapObject dropper, final Character owner, final boolean playerDrop, final byte droptype, final short delay) {
         final Point droppos = calcDropPos(position, position);
         final MapItem mdrop = new MapItem(meso, droppos, dropper, owner, owner.getClient(), droptype, playerDrop);
         mdrop.setDropTime(Server.getInstance().getCurrentTime());
@@ -1175,7 +1191,7 @@ public class MapleMap {
         spawnAndAddRangedMapObject(mdrop, c -> {
             mdrop.lockItem();
             try {
-                c.sendPacket(PacketCreator.dropItemFromMapObject(c.getPlayer(), mdrop, dropper.getPosition(), droppos, (byte) 1));
+                c.sendPacket(PacketCreator.dropItemFromMapObject(c.getPlayer(), mdrop, dropper.getPosition(), droppos, (byte) 1, delay));
             } finally {
                 mdrop.unlockItem();
             }
@@ -2660,6 +2676,13 @@ public class MapleMap {
         Server.getInstance().registerAnnouncePlayerDiseases(c);
     }
 
+    /**
+     * 本地图全部传送门（只读视图），机器人规划落脚点/回图路径时用。
+     */
+    public Collection<Portal> getPortals() {
+        return Collections.unmodifiableCollection(portals.values());
+    }
+
     public Portal getRandomPlayerSpawnpoint() {
         List<Portal> spawnPoints = new ArrayList<>();
         for (Portal portal : portals.values()) {
@@ -2862,6 +2885,27 @@ public class MapleMap {
      */
     public void broadcastMessage(Character source, Packet packet, boolean repeatToSource) {
         broadcastMessage(repeatToSource ? null : source, packet, Double.POSITIVE_INFINITY, source.getPosition());
+    }
+
+    /**
+     * 机器人发消息专用的全图广播。
+     *
+     * <p>与 {@link #broadcastMessage(Character, Packet, boolean)} 同语义，单独开一个方法是为了
+     * 让调用点能明确区分「机器人说的话」与「玩家动作」；上游还带入口锁与限流，本工程没有那套
+     * 字段，这里直接广播，避免机器人被玩家进场卡住时整段停摆。
+     *
+     * @param source         机器人
+     * @param packet         要广播的包
+     * @param repeatToSource 是否也发给机器人自己（true 时不排除，false 时排除自己）
+     * @return 是否真的广播了
+     */
+    public boolean broadcastBotMessage(Character source, Packet packet, boolean repeatToSource) {
+        if (source == null || packet == null) {
+            return false;
+        }
+        broadcastMessage(repeatToSource ? null : source, packet,
+                Double.POSITIVE_INFINITY, source.getPosition());
+        return true;
     }
 
     /**
@@ -3206,6 +3250,49 @@ public class MapleMap {
 
     public void addMapleArea(Rectangle rec) {
         areas.add(rec);
+    }
+
+    /** 登记一根绳子/梯子（由 {@code MapFactory} 从 WZ {@code ladderRope} 解析）。 */
+    public void addRope(Rope rope) {
+        ropes.add(rope);
+    }
+
+    /** 本地图全部绳子/梯子，只读视图。 */
+    public List<Rope> getRopes() {
+        return ropes;
+    }
+
+    public float getFootholdSpeed() {
+        return footholdSpeed;
+    }
+
+    public void setFootholdSpeed(float footholdSpeed) {
+        this.footholdSpeed = footholdSpeed;
+    }
+
+    public boolean isSwim() {
+        return swim;
+    }
+
+    public void setSwim(boolean swim) {
+        this.swim = swim;
+    }
+
+    /**
+     * 全部刷怪点的坐标副本。
+     *
+     * <p>机器人找练级点时要先知道「这张图本来在哪些位置刷怪」，否则只能靠前沿推进式的
+     * 盲逛。返回的是副本，调用方随意改。
+     */
+    public List<Point> getMonsterSpawnPositions() {
+        List<Point> positions = new ArrayList<>();
+        for (SpawnPoint sp : getAllMonsterSpawn()) {
+            Point p = sp.getPosition();
+            if (p != null) {
+                positions.add(new Point(p));
+            }
+        }
+        return positions;
     }
 
     public List<Rectangle> getAreas() {

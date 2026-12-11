@@ -6,6 +6,8 @@ import org.gms.client.inventory.InventoryType;
 import org.gms.dao.entity.BotProfileDO;
 import org.gms.net.server.Server;
 import org.gms.net.server.channel.Channel;
+import org.gms.net.server.world.Party;
+import org.gms.net.server.world.PartyCharacter;
 import org.gms.net.server.world.World;
 import org.gms.server.maps.Foothold;
 import org.gms.server.maps.MapleMap;
@@ -13,6 +15,7 @@ import org.gms.server.maps.Portal;
 import org.gms.soloMapling.ArtificialPlayer.BotMovementSystem.BotMovement;
 import org.gms.soloMapling.BotClient;
 import org.gms.soloMapling.itemPool.EquipMetadataCache;
+import org.gms.util.PacketCreator;
 
 import java.awt.Point;
 
@@ -96,12 +99,17 @@ public class BotGeneration {
         if (profile == null || profile.getCharacterId() == null) {
             throw new IllegalArgumentException("机器人档案缺少 characterId");
         }
-        BotClient client = getBotClient();
+        // 每个机器人一个私有无头客户端：服务端通用代码处处以 client.getPlayer() 为上下文
+        // （反应堆掉落、InventoryManipulator 搬包、NPC 脚本…），共用客户端 + player 恒 null 时
+        // 这些路径要么静默 return、要么 NPE —— OPQ 的云片掉落/拾取/交接就全卡在这上面。
+        BotClient client = BotClient.forBot(getBotClient().getWorld(), getBotClient().getChannel());
 
         Character bot = Character.loadCharFromDB(profile.getCharacterId(), client, true);
         if (bot == null) {
             throw new IllegalStateException("加载角色 " + profile.getCharacterId() + " 失败（看 CharacterService 的日志）");
         }
+        // 把角色挂到自己客户端上，使 bot.getClient().getPlayer() == bot。
+        client.attach(bot);
 
         // 关键：跳过「当前等级/属性能不能穿」这道校验。
         //
@@ -169,6 +177,7 @@ public class BotGeneration {
         // 于是客户端就把它摆在半空 42px 处、还保持跳跃姿势 —— 之前查了半天「落点是对的、
         // 画面上却卡在半空」，根因就在这里。
         map.addPlayer(bot, false);
+        syncPartyStateAfterWarp(bot, map);
     }
 
     /**
@@ -302,9 +311,56 @@ public class BotGeneration {
         bot.setPosition(landing);
         bot.setStance(BotMovement.STANCE_IDLE_RIGHT);
         target.addPlayer(bot, false);
+        syncPartyStateAfterWarp(bot, target);
         log.debug("[BotGeneration] 机器人 {}（cid={}）已换到地图 {}，落点 ({}, {})",
                 bot.getName(), bot.getId(), target.getId(), landing.x, landing.y);
         return true;
+    }
+
+    /**
+     * 机器人上线/换图后，把组队面板上的「地图」和「血条」补给同图队友。
+     *
+     * <p>真人换图走 {@code Character#changeMapInternal}，那里有两步是机器人走不到的
+     * （{@code warpBotToLocation} 只能自己补）：
+     * <ol>
+     *   <li>{@code mpc.setMapId(新图)} + 全队 {@code SILENT_UPDATE} —— 队友客户端拿包里的
+     *       mapid 判断「是否同图」，不同图就不画血条、成员置灰。不补的话机器人明明站在
+     *       队友面前，队友面板里它还留在上一张图；</li>
+     *   <li>把自己当前 HP 推给同图队友 —— 客户端只有收到
+     *       {@code UPDATE_PARTYMEMBER_HP(0xC9)} 才会重画血条。机器人既不挨打也不喝药，
+     *       没人推就永远是空条（**「切换地图血条就空了」就是这两步叠出来的**：
+     *       真人换图时客户端把队友血条清空，机器人进来后既不刷新地图也不补发 HP）。</li>
+     * </ol>
+     *
+     * <p>HP 这一步刻意<b>不用</b> {@code Character#updatePartyMemberHP()}：它先取 prtLock
+     * 再逐个队友取 statRlock，而真人 {@code updateLocalStats} 是 statWlock → prtLock，
+     * 构成反向锁序（{@code Character#receivePartyMemberHP} 的注释已经点过这个坑）。
+     * 这里 HP 只从机器人自己身上读一次，遍历时只碰 prtLock，不取任何队友的 stat 锁。
+     */
+    private static void syncPartyStateAfterWarp(Character bot, MapleMap target) {
+        Party party = bot.getParty();
+        if (party == null) {
+            return;
+        }
+        PartyCharacter mpc = party.getMemberById(bot.getId());
+        if (mpc == null) {
+            return;
+        }
+
+        mpc.setMapId(target.getId());
+        bot.setMPC(mpc);        // 与 world.updateParty 里的做法一致，保证包里用的是队内同一实例
+        bot.silentPartyUpdate(); // → world.updateParty(SILENT_UPDATE)，把新地图发给全队
+
+        int hp = bot.getHp();
+        int maxHp = bot.getCurrentMaxHp();
+        for (Character chr : target.getCharacters()) {
+            if (chr == bot) {
+                continue;
+            }
+            if (chr.getParty() == party) {
+                chr.sendPacket(PacketCreator.updatePartyMemberHP(bot.getId(), hp, maxHp));
+            }
+        }
     }
 
     public static boolean warpBotToLocation(Character bot, int mapId) {
@@ -337,6 +393,11 @@ public class BotGeneration {
             world.getPlayerStorage().removePlayer(bot.getId());
         }
         BotTierStore.clear(bot);
+
+        // 私有无头客户端随机器人一起退休：摘掉 player，别让残留引用指着一个下线角色
+        if (bot.getClient() instanceof BotClient client) {
+            client.detach();
+        }
 
         log.info("[BotGeneration] 机器人 {}（cid={}）已下线", bot.getName(), bot.getId());
     }

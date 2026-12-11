@@ -371,6 +371,30 @@ public class AbstractPlayerInteraction {
         NPCScriptManager.getInstance().start(c, npcid, script, null);
     }
 
+    /**
+     * 机器人代点 NPC 的静默通道：脚本照常执行（发道具/经验/clearStage 等副作用全部生效），
+     * 但本次 NPC 脚本产生的**任何对话弹窗包都被吞掉**（不发给客户端）。
+     *
+     * <p>用途：机器人代点「通关结算」时，脚本照常结算但不弹窗——既拿到奖励，又不会与其它窗口形成
+     * 「连发两发 {@code NPC_TALK}」导致客户端闪退。真人手动点 NPC 走 {@link #openNpc(int)}，行为不变。
+     */
+    public void openNpcSilent(int npcid) {
+        if (c.getCM() != null) {
+            return;
+        }
+
+        c.removeClickedNPC();
+        NPCScriptManager.getInstance().dispose(c);
+        NPCScriptManager.markSilentOpen(true);
+        try {
+            NPCScriptManager.getInstance().start(c, npcid, (String) null, null);
+        } finally {
+            NPCScriptManager.markSilentOpen(false);
+            // 静默脚本可能 sendOk 后 return（会话残留）→ 立即收口，避免 getCM() 长期非空挡住后续代点。
+            NPCScriptManager.getInstance().dispose(c, true);
+        }
+    }
+
     public int getQuestStatus(int id) {
         return c.getPlayer().getQuest(Quest.getInstance(id)).getStatus().getId();
     }
