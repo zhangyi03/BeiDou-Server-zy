@@ -68,6 +68,7 @@ import org.gms.net.server.task.TimeoutTask;
 import org.gms.net.server.task.WeddingReservationTask;
 import org.gms.soloMapling.ArtificialPlayer.BotHelpers;
 import org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqExitCleanup;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.KerningPQ.KpqBot;
 import org.gms.util.*;
 import org.gms.util.packets.Fishing;
 import org.slf4j.Logger;
@@ -1017,6 +1018,7 @@ public class World {
                     List<PartyCharacter> inheritedMembers = new ArrayList<>(party.getMembers());
                     updateParty(partyid, PartyOperation.DISBAND, target);
                     int lobby = OrbisPqExitCleanup.onPartyDisbanded(inheritedMembers);
+                    KpqBot.onPartyDisbanded(inheritedMembers);
                     log.info("[BotParty] bot-inherited-leader bot={} party={} members={} lobby={}",
                             botLeader.getName(), partyid, inheritedMembers.size(), lobby);
                     return;

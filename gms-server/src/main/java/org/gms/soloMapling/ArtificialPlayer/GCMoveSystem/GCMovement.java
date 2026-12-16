@@ -581,6 +581,23 @@ public final class GCMovement {
         teleportToInternal(bot, x, y);
     }
 
+    /* Place a bot at an exact puzzle position. Narrow KPQ barrel targets can sit
+     * above the nearest ground point, so ground-snapping can miss their check area. */
+    public static void teleportToExact(Character bot, int x, int y) {
+        if (bot == null) {
+            return;
+        }
+        enable(bot);
+        BotMovementState st = STATES.get(bot.getId());
+        if (st == null) {
+            return;
+        }
+        clearMoveIntent(bot);
+        BotPhysicsEngine.teleportTo(st, bot, new Point(x, y));
+        BotMovementManager.resetEntryStateAfterTeleport(st);
+        BotMovementManager.broadcastMovement(st);
+    }
+
     public static void forceTeleportAndFreeze(Character bot, int x, int y, long durationMs) {
         if (bot == null || !bot.isAlive()) {
             return;

@@ -28,6 +28,7 @@ import org.gms.net.server.PlayerStorage;
 import org.gms.net.server.Server;
 import org.gms.net.server.world.World;
 import org.gms.service.HpMpAlertService;
+import org.gms.soloMapling.BotRegistry;
 import org.gms.util.Pair;
 import org.gms.util.I18nUtil;
 
@@ -73,7 +74,7 @@ public class CharacterAutosaverTask extends BaseTask implements Runnable {  // t
                     continue;
                 }
                 onlineCount++;
-                if (chr.isLoggedIn()) {
+                if (chr.isLoggedIn() && !isBot(chr)) {
                     saves.add(chr.requestAutosave());
                 }
             }
@@ -98,5 +99,13 @@ public class CharacterAutosaverTask extends BaseTask implements Runnable {  // t
 
     public CharacterAutosaverTask(World world) {
         super(world);
+    }
+
+    /**
+     * 机器人不走角色存档队列（无存档会话，持久化由 BotService/BotInventorySaver 负责），
+     * 自动存档直接跳过，避免每小时把机器人计成保存失败。
+     */
+    private static boolean isBot(Character chr) {
+        return chr.getClient() instanceof org.gms.soloMapling.BotClient || BotRegistry.isBot(chr.getId());
     }
 }

@@ -63,6 +63,7 @@ import org.gms.server.expeditions.ExpeditionBossLog;
 import org.gms.server.life.PlayerNPC;
 import org.gms.server.quest.Quest;
 import org.gms.service.*;
+import org.gms.soloMapling.BotRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1732,7 +1733,9 @@ public class Server {
         for (var transition : unclaimed) transition.getValue().source().expireUnclaimedTransition(transition.getKey());
         for (World world : getWorlds()) {
             for (Character character : world.getPlayerStorage().getAllCharacters()) {
-                if (character.isLoggedIn() && !character.saveCharToDB(true)) {
+                if (character.isLoggedIn() && !BotRegistry.isBot(character.getId())
+                        && !(character.getClient() instanceof org.gms.soloMapling.BotClient)
+                        && !character.saveCharToDB(true)) {
                     log.error(I18nUtil.getLogMessage("CharacterSave.shutdownFailed"), character.getId());
                 }
             }

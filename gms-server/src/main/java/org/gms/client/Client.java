@@ -1012,6 +1012,12 @@ public class Client extends ChannelInboundHandlerAdapter {
             } finally {
                 if (player == disconnected && disconnected.getClient() == this) {
                     event.playerDisconnected(disconnected);
+                    try {
+                        org.gms.soloMapling.ArtificialPlayer.BotTypes.KerningPQ.KpqBot
+                                .returnPartyBotsToKerningOnHumanLogout(disconnected);
+                    } catch (RuntimeException ignored) {
+                        // 收尾失败不能影响断线流程
+                    }
                 }
             }
         });

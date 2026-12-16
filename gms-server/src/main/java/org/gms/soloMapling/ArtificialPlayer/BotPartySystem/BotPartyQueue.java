@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.gms.client.Character;
 import org.gms.soloMapling.BotRegistry;
+import org.gms.soloMapling.ArtificialPlayer.BotType;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.KerningPQ.KpqPlan;
 import org.gms.soloMapling.server.ExecutorServiceManager;
 
 /**
@@ -97,6 +99,14 @@ public final class BotPartyQueue {
             PartyInviteEntry entry = QUEUES.get(botId);
             if (entry == null || entry.getPartyId() != partyId) {
                 return;
+            }
+            // 废弃都市组队任务（KPQ）机器人在等级区间外拒绝邀请（与上游 KPQBot 一致）
+            if (BotType.KPQ_BOT.name().equalsIgnoreCase(BotRegistry.typeOf(botId))) {
+                int level = bot.getLevel();
+                if (level < KpqPlan.MIN_LEVEL || level > KpqPlan.MAX_LEVEL) {
+                    BotPartyCommands.botRejectPartyInvite(bot);
+                    return;
+                }
             }
             BotPartyCommands.botAcceptPartyInvite(bot);
         } catch (RuntimeException e) {

@@ -118,4 +118,16 @@ public class BotClient extends Client {
     public void closeSession() {
         // 没有会话可关
     }
+
+    /**
+     * 机器人不参与真人的账号级存档会话（{@code CharacterSaveService}）：
+     * 机器人的物品/外观由 {@code BotInventorySaver} 等独立入口落库，不走角色最终存档。
+     * <p>若照常 {@code openSession}，机器人下线时不会有人关闭该会话，
+     * 档案「编辑后重启」（despawn + spawn）或再次上线会因旧会话未关闭被拒绝：
+     * “旧会话存档尚未完成或存档会话已失效，请稍后重试”。
+     */
+    @Override
+    public void acquireCharacterSaveSession(int accountId, int characterId) {
+        // 无头客户端：不建立存档会话
+    }
 }

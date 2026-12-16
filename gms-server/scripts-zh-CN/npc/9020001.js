@@ -65,6 +65,11 @@ function clearStage(stage, eim, curMap) {
     eim.showClearEffect(true);
 
     eim.linkToNextStage(stage, "kpq", curMap);  //opens the portal to the next map
+    try {
+        Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.KerningPQ.KpqBot').announceStageClear(eim, curMap);
+    } catch (ignored) {
+        // Chat must never prevent stage completion.
+    }
 }
 
 function rectangleStages(eim, property, areaCombos, areaRects) {
@@ -103,6 +108,43 @@ function rectangleStages(eim, property, areaCombos, areaRects) {
     }
 
     return accept;
+}
+
+function recordWrongPuzzleCheck(eim, stage, areaCombos, areaRects) {
+    // Must match KpqPlan.STAGE_PROPERTY_PREFIX: the KPQ bots read these properties.
+    var prefix = "kpqbot_stg" + stage;
+    var placement = [];
+    for (var i = 0; i < areaRects.length; i++) placement.push(0);
+    var players = eim.getPlayers();
+    for (var i = 0; i < players.size(); i++) {
+        for (var j = 0; j < areaRects.length; j++) {
+            if (areaRects[j].contains(players.get(i).getPosition())) {
+                placement[j]++;
+                break;
+            }
+        }
+    }
+    var checkedMask = -1;
+    for (var i = 0; i < areaCombos.length; i++) {
+        var matches = true;
+        for (var j = 0; j < placement.length; j++) {
+            if (areaCombos[i][j] != placement[j]) {
+                matches = false;
+                break;
+            }
+        }
+        if (matches) {
+            checkedMask = 0;
+            for (var j = 0; j < placement.length; j++) {
+                if (placement[j] == 1) checkedMask |= 1 << j;
+            }
+            break;
+        }
+    }
+    eim.setProperty(prefix + "CheckedMask", checkedMask.toString());
+    var key = prefix + "WrongChecks";
+    var previous = eim.getProperty(key);
+    eim.setProperty(key, (previous == null ? 1 : parseInt(previous) + 1).toString());
 }
 
 var status = -1;
@@ -162,8 +204,10 @@ function action(mode, type, selection) {
                     if (data == 0) {
                         cm.sendNext("谢谢你带来了优惠券。请把通行证交给你的队伍队长继续。");
                     } else if (data == -1) {
-                        data = Math.floor(Math.random() * stage1Questions.length) + 1;   //data will be counted from 1
-                        eim.gridInsert(cm.getPlayer(), data);
+                        // each question can be held by only one player until the stage clears
+                        var weights = [];
+                        for (var i = 0; i < stage1Questions.length; i++) weights.push(1);
+                        data = eim.gridClaimUnique(cm.getPlayer(), Java.to(weights, "int[]"));   //data will be counted from 1
 
                         var question = stage1Questions[data - 1];
                         cm.sendNext(question);
@@ -202,6 +246,7 @@ function action(mode, type, selection) {
                         clearStage(stage, eim, curMap);
                         cm.sendNext("请赶紧前往下一个阶段，传送门已经打开了！");
                     } else {
+                        recordWrongPuzzleCheck(eim, stage, stgCombos, stgAreas);
                         eim.showWrongEffect();
                         cm.sendNext("看起来你还没有找到正确的绳子。请考虑不同的组合。只允许3名成员挂在绳子上，如果你挂太低，它可能不算作答案，所以请记住这一点。继续努力！");
                     }
@@ -228,6 +273,7 @@ function action(mode, type, selection) {
                         clearStage(stage, eim, curMap);
                         cm.sendNext("请赶紧前往下一个阶段，传送门已经打开了！");
                     } else {
+                        recordWrongPuzzleCheck(eim, stage, stgCombos, stgAreas);
                         eim.showWrongEffect();
                         cm.sendNext("看起来你还没有找到正确的平台。请考虑不同的组合。只允许在3名成员站在平台上，如果你站得太靠边它可能不算作答案，所以请记住这一点。继续努力！");
                     }
@@ -254,6 +300,7 @@ function action(mode, type, selection) {
                         clearStage(stage, eim, curMap);
                         cm.sendNext("请赶紧前往下一个阶段，传送门已经打开了！");
                     } else {
+                        recordWrongPuzzleCheck(eim, stage, stgCombos, stgAreas);
                         eim.showWrongEffect();
                         cm.sendNext("看起来你还没有找到第3个木桶。请考虑不同的木桶组合。只允许3名成员站在木桶上，如果你站得太靠边，它可能不算作答案，所以请记住这一点。继续努力！");
                     }

@@ -33,6 +33,7 @@ import org.gms.server.maps.Door;
 import org.gms.server.maps.MapleMap;
 import org.gms.server.partyquest.MonsterCarnival;
 import org.gms.soloMapling.ArtificialPlayer.BotTypes.OPQ.OrbisPqExitCleanup;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.KerningPQ.KpqBot;
 import org.gms.util.PacketCreator;
 
 import java.util.ArrayList;
@@ -404,6 +405,7 @@ public class Party {
                 // 队长已先出副本时 getEventInstance() 为 null，脚本收不到 disbandParty，
                 // 机器人会「退了队但仍站在副本图里」，这里统一送回大厅（机器人无客户端，不会自己走）。
                 OrbisPqExitCleanup.onPartyDisbanded(disbandedMembers);
+                KpqBot.onPartyDisbanded(disbandedMembers);
             } else {
                 MapleMap map = player.getMap();
                 if (map != null) {

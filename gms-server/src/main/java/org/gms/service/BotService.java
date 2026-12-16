@@ -31,6 +31,7 @@ import org.gms.soloMapling.ArtificialPlayer.BotTier;
 import org.gms.soloMapling.ArtificialPlayer.BotTierStore;
 import org.gms.soloMapling.ArtificialPlayer.BotType;
 import org.gms.soloMapling.ArtificialPlayer.BotTypes.GrindBot;
+import org.gms.soloMapling.ArtificialPlayer.BotTypes.KerningPQ.KpqBot;
 import org.gms.soloMapling.ArtificialPlayer.BotDecoratorSystem.BotDecorate;
 import org.gms.soloMapling.ArtificialPlayer.BotShopSystem.BotShop;
 import org.gms.soloMapling.server.BotTickService;
@@ -385,7 +386,7 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
             }
         }
         runningBots.put(profile.getId(), bot);
-        BotRegistry.register(bot);
+        BotRegistry.register(bot, profile.getBotType());
 
         // 摆摊出售：上线即铺摊（地图不是自由市场房间时 BotShop 会打一次 warn 并跳过）
         if (BotType.SELLING_MERCHANT_BOT.name().equalsIgnoreCase(profile.getBotType())) {
@@ -423,6 +424,8 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
             return;
         } else if (BotType.TRAINING_BOT.name().equalsIgnoreCase(profile.getBotType())) {
             brain = new GrindBot(bot);
+        } else if (BotType.KPQ_BOT.name().equalsIgnoreCase(profile.getBotType())) {
+            brain = new KpqBot(bot);
         }
         if (brain == null) {
             return;
@@ -461,6 +464,8 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
         }
         if (brain instanceof GrindBot grindBot) {
             grindBot.dispose();
+        } else if (brain instanceof KpqBot kpqBot) {
+            kpqBot.dispose();
         } else {
             brain.setRunning(false);
         }
