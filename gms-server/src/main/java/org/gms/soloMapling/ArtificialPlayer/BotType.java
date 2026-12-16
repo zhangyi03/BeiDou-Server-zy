@@ -33,6 +33,7 @@ public enum BotType {
     DROP_GAME_BOT("掉落小游戏"),
     OPQ_BOT("天空之城组队任务"),
     KPQ_BOT("废弃都市组队任务"),
+    HPQ_BOT("月妙组队任务"),
     SOCIAL_BOT("社交聊天"),
     TOWN_WANDERER_BOT("城镇闲逛"),
     TEST_ATTACK_BOT("攻击测试"),

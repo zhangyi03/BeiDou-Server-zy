@@ -32,6 +32,7 @@ export const BOT_TYPE_OPTIONS: BotTypeOption[] = [
   { value: 'DROP_GAME_BOT', labelKey: 'bot.type.dropGame' },
   { value: 'OPQ_BOT', labelKey: 'bot.type.opq' },
   { value: 'KPQ_BOT', labelKey: 'bot.type.kpq' },
+  { value: 'HPQ_BOT', labelKey: 'bot.type.hpq' },
   { value: 'SOCIAL_BOT', labelKey: 'bot.type.social' },
   { value: 'TOWN_WANDERER_BOT', labelKey: 'bot.type.townWanderer' },
   { value: 'TEST_ATTACK_BOT', labelKey: 'bot.type.testAttack' },

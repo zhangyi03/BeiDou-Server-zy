@@ -53,6 +53,7 @@ export default {
   'bot.type.dropGame': 'Drop Game',
   'bot.type.opq': 'Orbis Party Quest',
   'bot.type.kpq': 'Kerning Party Quest',
+  'bot.type.hpq': 'Henesys Party Quest',
   'bot.type.social': 'Social Chat',
   'bot.type.townWanderer': 'Town Wanderer',
   'bot.type.testAttack': 'Attack Test',

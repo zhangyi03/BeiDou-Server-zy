@@ -52,6 +52,7 @@ export default {
   'bot.type.dropGame': '掉落小游戏',
   'bot.type.opq': '天空之城组队任务',
   'bot.type.kpq': '废弃都市组队任务',
+  'bot.type.hpq': '月妙组队任务',
   'bot.type.social': '社交聊天',
   'bot.type.townWanderer': '城镇闲逛',
   'bot.type.testAttack': '攻击测试',

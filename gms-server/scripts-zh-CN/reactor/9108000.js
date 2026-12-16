@@ -6,7 +6,7 @@ function act() {
         var newStage = stage.toString();
         eim.setProperty("stage", newStage);
         react.forceHitReactor(react.getState() + 1);
-        if (eim.getProperty("stage") === "6") {
+        if (stage === 6) {
             rm.mapMessage(6, "月妙开始制作美味的年糕，其香味会吸引各种怪物，请务必守护好月妙！！！");
             var map = eim.getMapInstance(rm.getReactor().getMap().getId());
             map.allowSummonState(true);

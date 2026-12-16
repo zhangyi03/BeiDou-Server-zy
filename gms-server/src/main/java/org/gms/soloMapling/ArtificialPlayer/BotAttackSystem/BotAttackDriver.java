@@ -343,6 +343,10 @@ public final class BotAttackDriver {
             if (!m.isAlive()) {
                 continue;
             }
+            // 友好怪（月妙 9300061 这类不还手的怪）不是攻击目标，避免机器人打月妙/宠物怪。
+            if (m.getStats() != null && m.getStats().isFriendly()) {
+                continue;
+            }
             Point mp = m.getPosition();
             if (mp == null) {
                 continue;
@@ -468,6 +472,9 @@ public final class BotAttackDriver {
         for (MapObject mo : bot.getMap().getMapObjectsInRange(botPos, SEEK_RANGE_SQ, List.of(MapObjectType.MONSTER))) {
             Monster m = (Monster) mo;
             if (!m.isAlive() || m.getPosition() == null) {
+                continue;
+            }
+            if (m.getStats() != null && m.getStats().isFriendly()) {
                 continue;
             }
             // Skip mobs on a separate ledge so the bot faces (and later swings at) a mob it can

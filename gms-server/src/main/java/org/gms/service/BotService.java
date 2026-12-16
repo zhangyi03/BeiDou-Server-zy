@@ -406,6 +406,7 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
      * 按 {@code bot_type} 挂上对应的行为大脑。
      *
      * <p>组队任务（OPQ）自 2026-12 起改走 {@code @nvshen} 任务链，不再挂常驻大脑；
+     * 月妙组队任务（HPQ）同样是事件驱动（进图后由 {@code HenesysPqAutoStart} 拉起），不挂常驻大脑；
      * 打怪练级（训练机器人）仍挂 {@link GrindBot}。其余类型还是「站桩 + 各自的特化动作」
      * （比如摆摊在 {@link #spawnOne} 里直接铺摊），等以后移植时往这里加分支即可。
      */
@@ -420,6 +421,17 @@ public class BotService implements ApplicationListener<ApplicationReadyEvent> {
             // 机器人刷到招募大厅后，由队长在副本图内执行 @nvshen 拉起整队，全程由任务链驱动。
             // 这里刻意不挂 brain，避免和任务租约（BotTaskMode.Lease）抢同一个机器人的控制权。
             log.info("[BotService] 机器人 {}（cid={}）按新版 OPQ 处理：不挂常驻大脑，等待 @nvshen 拉起",
+                    bot.getName(), bot.getId());
+            return;
+        } else if (BotType.HPQ_BOT.name().equalsIgnoreCase(profile.getBotType())) {
+            if (bot.getLevel() < 10 || bot.getLevel() > 30) {
+                log.warn("[BotService] 机器人 {} 等级 {}，不在月妙组队任务要求的 10~30 区间"
+                                + "（开启解除等级限制时为 10~200），可能进不了副本",
+                        bot.getName(), bot.getLevel());
+            }
+            // 月妙组队任务由 HenesysPQ.js 的 playerEntry → HenesysPqAutoStart 事件驱动，
+            // 和 OPQ 一样不挂常驻大脑，避免和任务租约（BotTaskMode.Lease）抢同一个机器人的控制权。
+            log.info("[BotService] 机器人 {}（cid={}）按 HPQ 处理：不挂常驻大脑，进本后由事件脚本自动拉起",
                     bot.getName(), bot.getId());
             return;
         } else if (BotType.TRAINING_BOT.name().equalsIgnoreCase(profile.getBotType())) {

@@ -25,7 +25,7 @@
 
 var isPq = true;
 var minPlayers = 3, maxPlayers = 6;
-var minLevel = 10, maxLevel = 255;
+var minLevel = 10, maxLevel = 30;
 var entryMap = 910010000;
 var exitMap = 910010300;
 var recruitMap = 100000200;
@@ -40,11 +40,15 @@ const maxLobbies = 1;
 
 const GameConfig = Java.type('org.gms.config.GameConfig');
 minPlayers = GameConfig.getServerBoolean("use_enable_solo_expeditions") ? 1 : minPlayers;  //如果解除远征队人数限制，则最低人数改为1人
-if(GameConfig.getServerBoolean("use_enable_party_level_limit_lift")) {  //如果解除远征队等级限制，则最低1级，最高999级。
-    minLevel = 1 , maxLevel = 999;
+if(GameConfig.getServerBoolean("use_enable_party_level_limit_lift")) {  //如果解除远征队等级限制，则最低10级，最高200级。
+    minLevel = 10 , maxLevel = 200;
 }
 
 const PacketCreator = Java.type('org.gms.util.PacketCreator');
+
+const HenesysPqExitCleanup = Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.HPQ.HenesysPqExitCleanup');
+
+const HenesysPqAutoStart = Java.type('org.gms.soloMapling.ArtificialPlayer.BotTypes.HPQ.HenesysPqAutoStart');
 
 function init() {
     setEventRequirements();
@@ -90,7 +94,7 @@ function setEventRewards(eim) {
     // itemQty = [1];
     // eim.setEventRewards(evLevel, itemSet, itemQty);
 
-    expStages = [1600];    //bonus exp given on CLEAR stage signal
+    expStages = [3200];    //bonus exp given on CLEAR stage signal
     eim.setEventClearStageExp(expStages);
 }
 
@@ -150,6 +154,8 @@ function respawnStages(eim) {
 function playerEntry(eim, player) {
     var map = eim.getMapInstance(entryMap);
     player.changeMap(map, map.getPortal(0));
+
+    HenesysPqAutoStart.onPlayerEntry(eim, player);
 }
 
 function scheduledTimeout(eim) {
@@ -166,7 +172,10 @@ function bunnyDefeated(eim) {
     end(eim);
 }
 
-function playerUnregistered(eim, player) {}
+function playerUnregistered(eim, player) {
+
+    HenesysPqExitCleanup.cleanupEvent(eim);
+}
 
 function playerExit(eim, player) {
     eim.unregisterPlayer(player);
@@ -286,5 +295,8 @@ function allMonstersDead(eim) {}
 
 function cancelSchedule() {}
 
-function dispose(eim) {}
+function dispose(eim) {
+
+    HenesysPqExitCleanup.cleanupEvent(eim);
+}
 

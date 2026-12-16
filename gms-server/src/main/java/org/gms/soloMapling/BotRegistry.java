@@ -24,7 +24,7 @@ public final class BotRegistry {
     private static final Map<Integer, Character> BOTS = new ConcurrentHashMap<>();
     private static final Map<Integer, String> BOT_TYPES = new ConcurrentHashMap<>();
     /**
-     * 组队任务机器人（OPQ/KPQ）：副本会给队员发经验，等级被顶出任务区间后就进不去了，
+     * 组队任务机器人（OPQ/KPQ/HPQ）：副本会给队员发经验，等级被顶出任务区间后就进不去了，
      * 所以对这些类型的机器人冻结经验获取（对齐上游 PartyQuestBot 语义）。
      */
     private static final Set<Integer> PARTY_QUEST_BOTS = ConcurrentHashMap.newKeySet();
@@ -44,7 +44,8 @@ public final class BotRegistry {
         if (botType != null && !botType.isBlank()) {
             BOT_TYPES.put(bot.getId(), botType);
             if (BotType.OPQ_BOT.name().equalsIgnoreCase(botType)
-                    || BotType.KPQ_BOT.name().equalsIgnoreCase(botType)) {
+                    || BotType.KPQ_BOT.name().equalsIgnoreCase(botType)
+                    || BotType.HPQ_BOT.name().equalsIgnoreCase(botType)) {
                 PARTY_QUEST_BOTS.add(bot.getId());
             }
         }

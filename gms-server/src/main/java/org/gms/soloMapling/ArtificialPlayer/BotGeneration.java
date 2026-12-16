@@ -18,6 +18,8 @@ import org.gms.soloMapling.itemPool.EquipMetadataCache;
 import org.gms.util.PacketCreator;
 
 import java.awt.Point;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 机器人生成：把一条 {@code bot_profile} 变成地图上站着的一个「真实玩家」。
@@ -42,7 +44,36 @@ public class BotGeneration {
      */
     private static volatile BotClient botClient;
 
+    /**
+     * 机器人上线时的落点（角色 ID -> 所在图 + 坐标），用于任务结束后把机器人送回上线位置。
+     */
+    private static final Map<Integer, SpawnLocation> SPAWN_LOCATIONS = new ConcurrentHashMap<>();
+
+    private record SpawnLocation(int mapId, Point position) {
+    }
+
     private BotGeneration() {
+    }
+
+    /**
+     * 记录机器人本次上线的地图与落点。机器人重新上线时覆盖。
+     */
+    private static void rememberSpawnLocation(Character bot, int mapId, Point position) {
+        if (bot == null || position == null) {
+            return;
+        }
+        SPAWN_LOCATIONS.put(bot.getId(), new SpawnLocation(mapId, new Point(position)));
+    }
+
+    /**
+     * 取机器人上线时在指定地图的落点；没有记录或上线时不在该图返回 {@code null}。
+     */
+    public static Point getOnlineSpawnPosition(int botId, int mapId) {
+        SpawnLocation location = SPAWN_LOCATIONS.get(botId);
+        if (location == null || location.mapId() != mapId || location.position() == null) {
+            return null;
+        }
+        return new Point(location.position());
     }
 
     /**
@@ -159,6 +190,7 @@ public class BotGeneration {
         // 不会把图层重新算回来，于是人明明已经落地，画面上却还压在树后面。
         bot.setPosition(ground);
         bot.setStance(BotMovement.STANCE_IDLE_RIGHT);
+        rememberSpawnLocation(bot, mapId, ground);
 
         Channel channel = Server.getInstance().getChannel(bot.getWorld(), getBotClient().getChannel());
         World world = Server.getInstance().getWorld(bot.getWorld());
@@ -393,6 +425,7 @@ public class BotGeneration {
             world.getPlayerStorage().removePlayer(bot.getId());
         }
         BotTierStore.clear(bot);
+        SPAWN_LOCATIONS.remove(bot.getId());
 
         // 私有无头客户端随机器人一起退休：摘掉 player，别让残留引用指着一个下线角色
         if (bot.getClient() instanceof BotClient client) {
