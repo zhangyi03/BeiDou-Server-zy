@@ -117,7 +117,9 @@ public class ConfigService {
     @Transactional(rollbackFor = Exception.class)
     public void updateConfig(GameConfigDO condition) {
         RequireUtil.requireNotNull(condition.getId(), I18nUtil.getExceptionMessage("PARAMETER_SHOULD_NOT_NULL", "id"));
-        RequireUtil.requireNotEmpty(condition.getConfigValue(), I18nUtil.getExceptionMessage("PARAMETER_SHOULD_NOT_EMPTY", "configValue"));
+        if (!condition.getConfigCode().equals("server_message")){
+            RequireUtil.requireNotEmpty(condition.getConfigValue(), I18nUtil.getExceptionMessage("PARAMETER_SHOULD_NOT_EMPTY", "configValue"));
+        }
         GameConfigDO gameConfigDO = gameConfigMapper.selectOneById(condition.getId());
         GameConfigDO validation = GameConfigDO.builder().configType(gameConfigDO.getConfigType())
                 .configCode(gameConfigDO.getConfigCode()).configValue(condition.getConfigValue()).build();
