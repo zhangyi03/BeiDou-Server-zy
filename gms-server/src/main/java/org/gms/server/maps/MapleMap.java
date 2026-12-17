@@ -33,6 +33,7 @@ import org.gms.client.status.MonsterStatus;
 import org.gms.client.status.MonsterStatusEffect;
 import org.gms.config.GameConfig;
 import org.gms.constants.game.GameConstants;
+import org.gms.constants.id.ItemId;
 import org.gms.constants.id.MapId;
 import org.gms.constants.id.MobId;
 import org.gms.constants.inventory.ItemConstants;
@@ -680,9 +681,20 @@ public class MapleMap {
         Item idrop;
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
 
+        // 打卡频道：该频道内怪物卡（238xxxx）爆率按配置倍数加成，其余物品不受影响
+        int cardFarmChannel = GameConfig.getServerInt("card_farm_channel");
+        float cardFarmRate = 1f;
+        if (cardFarmChannel > 0 && this.channel == cardFarmChannel) {
+            float configuredRate = GameConfig.getServerFloat("card_farm_drop_rate");
+            if (configuredRate > 0f) {
+                cardFarmRate = configuredRate;
+            }
+        }
+
         for (final MonsterDropEntry de : dropEntry) {
             float cardRate = chr.getCardRate(de.itemId);
-            int dropChance = (int) Math.min((float) de.chance * chRate * cardRate, Integer.MAX_VALUE);
+            float entryRate = cardFarmRate != 1f && ItemId.isMonsterCard(de.itemId) ? cardFarmRate : 1f;
+            int dropChance = (int) Math.min((float) de.chance * chRate * cardRate * entryRate, Integer.MAX_VALUE);
 
             if (Randomizer.nextInt(999999) < dropChance) {
                 if (droptype == 3) {

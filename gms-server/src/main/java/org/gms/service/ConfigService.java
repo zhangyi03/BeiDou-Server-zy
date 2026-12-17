@@ -93,6 +93,7 @@ public class ConfigService {
         RequireUtil.requireNotEmpty(condition.getConfigCode(), I18nUtil.getExceptionMessage("PARAMETER_SHOULD_NOT_EMPTY", "configCode"));
         RequireUtil.requireNotEmpty(condition.getConfigValue(), I18nUtil.getExceptionMessage("PARAMETER_SHOULD_NOT_EMPTY", "configValue"));
         validateCharacterSaveConcurrency(condition);
+        validateCardFarmConfig(condition);
         QueryWrapper queryWrapper = QueryWrapper.create()
                 .where(GAME_CONFIG_D_O.CONFIG_TYPE.eq(condition.getConfigType()))
                 .and(GAME_CONFIG_D_O.CONFIG_CODE.eq(condition.getConfigCode()));
@@ -124,6 +125,7 @@ public class ConfigService {
         GameConfigDO validation = GameConfigDO.builder().configType(gameConfigDO.getConfigType())
                 .configCode(gameConfigDO.getConfigCode()).configValue(condition.getConfigValue()).build();
         validateCharacterSaveConcurrency(validation);
+        validateCardFarmConfig(validation);
         langResourceService.insertOrUpdateI18n(LangResourcesDO.builder()
                 .langBase("game_config")
                 .langCode(gameConfigDO.getConfigCode())
@@ -148,6 +150,21 @@ public class ConfigService {
             if (value < (realtime ? 0 : 1) || value > 8) throw new NumberFormatException();
         } catch (NumberFormatException invalid) {
             throw BizException.illegalArgument(I18nUtil.getExceptionMessage("CHARACTER_SAVE_CONCURRENCY_RANGE"));
+        }
+    }
+
+    private static void validateCardFarmConfig(GameConfigDO config) {
+        if (!"server".equals(config.getConfigType())) return;
+        try {
+            if ("card_farm_channel".equals(config.getConfigCode())) {
+                int value = Integer.parseInt(config.getConfigValue());
+                if (value < 0 || value > 9999) throw new NumberFormatException();
+            } else if ("card_farm_drop_rate".equals(config.getConfigCode())) {
+                float value = Float.parseFloat(config.getConfigValue());
+                if (!Float.isFinite(value) || value < 0 || value > 100) throw new NumberFormatException();
+            }
+        } catch (NumberFormatException invalid) {
+            throw BizException.illegalArgument(I18nUtil.getExceptionMessage("CARD_FARM_CONFIG_INVALID"));
         }
     }
 
