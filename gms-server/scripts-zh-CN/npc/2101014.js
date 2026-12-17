@@ -47,23 +47,23 @@ function action(mode, type, selection) {
                 var expedicao2 = cm.getExpedition(exped2);
 
                 var channelMaps = cm.getClient().getChannelServer().getMapFactory();
-                var startSnd = "What would you like to do? \r\n\r\n\t#e#r(Choose a Battle Arena)#n#k\r\n#b";
+                var startSnd = "你想要做什么？ \r\n\r\n\t#e#r（选择对战竞技场）#n#k\r\n#b";
                 var toSnd = startSnd;
 
                 if (expedicao == null) {
-                    toSnd += "#L0#Battle Arena (1) (Empty)#l\r\n";
+                    toSnd += "#L0#对战竞技场（1）（空闲中）#l\r\n";
                 } else if (channelMaps.getMap(980010101).getCharacters().isEmpty()) {
-                    toSnd += "#L0#Join Battle Arena (1)  Owner (" + expedicao.getLeader().getName() + ")" + " Current Member: " + cm.getExpeditionMemberNames(exped) + "\r\n";
+                    toSnd += "#L0#加入1号对战竞技场，房主（" + expedicao.getLeader().getName() + "）当前成员：" + cm.getExpeditionMemberNames(exped) + "\r\n";
                 }
                 if (expedicao1 == null) {
-                    toSnd += "#L1#Battle Arena (2) (Empty)#l\r\n";
+                    toSnd += "#L1#对战竞技场（2）（空闲中）#l\r\n";
                 } else if (channelMaps.getMap(980010201).getCharacters().isEmpty()) {
-                    toSnd += "#L1#Join Battle Arena (2)  Owner (" + expedicao1.getLeader().getName() + ")" + " Current Member: " + cm.getExpeditionMemberNames(exped1) + "\r\n";
+                    toSnd += "#L1#加入2号对战竞技场，房主（" + expedicao1.getLeader().getName() + "）当前成员：" + cm.getExpeditionMemberNames(exped1) + "\r\n";
                 }
                 if (expedicao2 == null) {
-                    toSnd += "#L2#Battle Arena (3) (Empty)#l\r\n";
+                    toSnd += "#L2#对战竞技场（3）（空闲中）#l\r\n";
                 } else if (channelMaps.getMap(980010301).getCharacters().isEmpty()) {
-                    toSnd += "#L2#Join Battle Arena (3)  Owner (" + expedicao2.getLeader().getName() + ")" + " Current Member: " + cm.getExpeditionMemberNames(exped2) + "\r\n";
+                    toSnd += "#L2#加入3号对战竞技场，房主（" + expedicao2.getLeader().getName() + "）当前成员：" + cm.getExpeditionMemberNames(exped2) + "\r\n";
                 }
                 if (toSnd === startSnd) {
                     cm.sendOk("所有的战斗竞技场都已经被占用。我建议你稍后再回来，或者换个频道。");
@@ -82,7 +82,7 @@ function action(mode, type, selection) {
                 if (expedicao != null) {
                     enterArena(-1);
                 } else {
-                    cm.sendGetText("Up to how many partipants can join in this match? (2~5 people)");
+                    cm.sendGetText("本场比赛最多可容纳多少参与者？（2-5 人）");
                 }
             } else if (status == 2) {
                 var players = parseInt(cm.getText());   // AriantPQ option limit found thanks to NarutoFury (iMrSiN)
@@ -136,7 +136,7 @@ function enterArena(arenaPlayers) {
             var res = cm.createExpedition(exped, true, 0, arenaPlayers);
             if (res == 0) {
                 cm.warp(map, 0);
-                cm.getPlayer().dropMessage("Your arena was created successfully. Wait for people to join the battle.");
+                cm.getPlayer().dropMessage("竞技场创建成功，等待其他玩家加入对战。");
             } else if (res > 0) {
                 cm.sendOk("抱歉，您已经达到了此次远征的尝试配额！请另选他日再试……");
             } else {
